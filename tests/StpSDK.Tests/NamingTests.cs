@@ -12,15 +12,18 @@ namespace StpSDK.Tests;
 /// <summary>
 /// STP-2048: the naming convention calls and event (STP-1706, STP-1823) of the joined STP 5.12.1
 /// contract (sdk-js bb4d027, vendored in TestData/Contract).
-/// NOT ENGINE OUTPUT: every answer and event here is one of the contract's own examples, read from
-/// the vendored contract file at test time (the examples are marked illustrative, stamps invented).
-/// They stand in until the engine recording of the final 5.12.1 head arrives. Nothing is typed by
-/// the test: the only derived value is each answer's success flag, which the contract text fixes
-/// ("success is true for applied and check_only, false for stale_base and refused").
+/// Every answer and event comes from the engine recording TestData/Naming/stp-naming-answers.json
+/// (see its README), fed through the real connector's message pump, so a success=false answer is
+/// raised exactly as it would be on a socket. Nothing here is a reply typed by the test; the only
+/// changes made in a test are the date-string and stamp-less mutations of a recorded answer.
 /// </summary>
 [TestFixture]
 public class NamingTests
 {
+    // Read with no date handling, so the recorded strings stay the strings that were recorded.
+    private static readonly JObject Fixture = ReadVerbatim(
+        Path.Combine(TestContext.CurrentContext.TestDirectory, "TestData", "Naming", "stp-naming-answers.json"));
+
     private static readonly JObject Contract = ReadVerbatim(
         Path.Combine(TestContext.CurrentContext.TestDirectory, "TestData", "Contract", "sketch-thru-plan-api.json"));
 
@@ -31,34 +34,12 @@ public class NamingTests
         return JObject.Load(reader);
     }
 
-    /// <summary>A contract example of a method, by the start of its name.</summary>
-    private static JObject Example(string method, string name) =>
-        (JObject)((JArray)((JArray)Contract["methods"]).Single(m => (string)m["name"] == method)["examples"])
-            .Single(e => ((string)e["name"]).StartsWith(name, StringComparison.Ordinal));
+    private static JObject Step(string name) =>
+        (JObject)((JArray)Fixture["steps"]).Single(s => (string)s["name"] == name).DeepClone();
 
-    private static JObject GetNamingPending => Example("GetNaming", "GetNaming, a plan publish the store has not taken yet");
-    private static JObject GetNamingPlain => Example("GetNaming", "GetNaming (illustrative)");
-    private static JObject PublishApplied => Example("PublishNaming", "PublishNaming (illustrative)");
-    private static JObject PublishRefused => Example("PublishNaming", "PublishNaming refused with no active scenario");
-
-    /// <summary>The example's answer as the connector receives it.</summary>
-    private static JObject AnswerOf(JObject example)
-    {
-        var value = example["result"]["value"].DeepClone();
-        string status = (string)value["status"];
-        bool success = status == null || status == NamingPublishStatus.Applied || status == NamingPublishStatus.CheckOnly;
-        return new JObject { ["success"] = success, ["result"] = value };
-    }
-
-    private static JToken ParamOf(JObject example, string name) =>
-        ((JArray)example["params"]).Single(p => (string)p["name"] == name)["value"];
-
-    /// <summary>The NamingChanged the applied publish example observed, as a wire message.</summary>
-    private static JObject ObservedNamingChanged()
-    {
-        var observed = (JObject)((JArray)PublishApplied["x-stpEventsObserved"]).Single(e => (string)e["event"] == "NamingChanged");
-        return new JObject { ["method"] = "NamingChanged", ["params"] = observed["params"].DeepClone() };
-    }
+    /// <summary>A NamingChanged a step's peer heard, as a wire message.</summary>
+    private static JObject Heard(JObject step, int index) =>
+        (JObject)((JArray)step["peerHears"])[index].DeepClone();
 
     private RecordedAnswerConnector _connector;
     private StpRecognizer _recognizer;
@@ -77,10 +58,26 @@ public class NamingTests
         _connector.Dispose();
     }
 
-    private JObject Sent()
+    /// <summary>The request the SDK sent equals the step's recorded request: method, param names and values.</summary>
+    private void AssertSentAsRecorded(JObject step)
     {
         Assert.That(_connector.SentMessages, Is.Not.Empty, "nothing was sent");
-        return JObject.Parse(_connector.SentMessages[^1]);
+        var sent = JObject.Parse(_connector.SentMessages[^1]);
+        var want = (JObject)step["request"];
+        Assert.That((string)sent["method"], Is.EqualTo((string)want["method"]));
+        Assert.That(JToken.DeepEquals(sent["params"], want["params"]), Is.True,
+            $"sent {sent["params"]} but the recording sent {want["params"]}");
+    }
+
+    /// <summary>Publish with the params a step recorded.</summary>
+    private Task<NamingPublishResult> PublishAsIn(JObject step)
+    {
+        var p = step["request"]["params"];
+        return _recognizer.PublishNamingAsync(
+            (string)p["target"],
+            p["layer"]?.ToObject<NamingCustomization>(),
+            (string)p["baseStamp"],
+            (bool)p["checkOnly"]);
     }
 
     private static void AssertNotice(NamingNotice got, JToken want)
@@ -97,6 +94,7 @@ public class NamingTests
         {
             Assert.That(got.Layers[i].Stored, Is.EqualTo((bool?)layers[i]["stored"]), $"layer {i} stored");
             Assert.That(got.Layers[i].PlanId, Is.EqualTo((string)layers[i]["plan_id"]), $"layer {i} plan_id");
+            Assert.That(got.Layers[i].PublishId, Is.EqualTo((string)layers[i]["publish_id"]), $"layer {i} publish_id");
         }
         var lists = (JArray)want["word_lists"];
         Assert.That(got.WordLists.Select(w => w.Name), Is.EqualTo(lists.Select(w => (string)w["name"])));
@@ -112,48 +110,75 @@ public class NamingTests
         Assert.That(got.Issues.Count, Is.EqualTo(((JArray)want["issues"]).Count));
     }
 
+    private static void AssertEffects(List<NamingLayerEffect> got, JToken want)
+    {
+        var effects = (JArray)want;
+        Assert.That(got.Count, Is.EqualTo(effects.Count));
+        static IEnumerable<string> S(JToken t) => t.Select(x => (string)x);
+        for (int i = 0; i < effects.Count; i++)
+        {
+            var e = got[i];
+            var we = effects[i];
+            Assert.That(e.Layer, Is.EqualTo((string)we["layer"]));
+            Assert.That(e.CurrentStamp, Is.EqualTo((string)we["current_stamp"]));
+            Assert.That(e.NewStamp, Is.EqualTo((string)we["new_stamp"]));
+            Assert.That(e.EffectiveStamp, Is.EqualTo((string)we["effective_stamp"]));
+            Assert.That(e.ListsAdded, Is.EqualTo(S(we["lists_added"])));
+            Assert.That(e.ListsChanged, Is.EqualTo(S(we["lists_changed"])));
+            Assert.That(e.ListsRemoved, Is.EqualTo(S(we["lists_removed"])));
+            Assert.That(e.RowsChanged, Is.EqualTo(S(we["rows_changed"])));
+            Assert.That(e.WordsAdded, Is.EqualTo(S(we["words_added"])));
+            Assert.That(e.WordsRemoved, Is.EqualTo(S(we["words_removed"])));
+            Assert.That(e.SessionsReached, Is.EqualTo((int?)we["sessions_reached"]));
+        }
+    }
+
     #region GetNaming
 
     [Test]
     public async Task GetNaming_SendsGetNaming_WithNoParams()
     {
-        _connector.Answer(AnswerOf(GetNamingPlain));
+        var step = Step("get");
+        _connector.Answer(step);
         await _recognizer.GetNamingAsync();
 
-        var sent = Sent();
-        Assert.That((string)sent["method"], Is.EqualTo("GetNaming"));
-        Assert.That(sent["params"] == null || !sent["params"].HasValues, Is.True, $"sent params {sent["params"]}");
+        AssertSentAsRecorded(step);
     }
 
     [Test]
     public async Task GetNaming_DecodesTheNotice()
     {
-        _connector.Answer(AnswerOf(GetNamingPlain));
+        // The engine's scope is the session id; its layers are global, plan and session.
+        var step = Step("get");
+        _connector.Answer(step);
         var got = await _recognizer.GetNamingAsync();
 
-        AssertNotice(got, GetNamingPlain["result"]["value"]);
+        AssertNotice(got, step["result"]);
+        Assert.That(got.Scope, Is.EqualTo("sample-session-1"));
     }
 
     [Test]
     public async Task GetNaming_DecodesAPlanLayerNotYetStored()
     {
-        _connector.Answer(AnswerOf(GetNamingPending));
+        var step = Step("get, plan publish pending");
+        _connector.Answer(step);
         var got = await _recognizer.GetNamingAsync();
 
-        AssertNotice(got, GetNamingPending["result"]["value"]);
-        var plan = got.Layers.Single(l => l.Layer == NamingTarget.Plan);
+        AssertNotice(got, step["result"]);
+        var plan = got.Layers.Single(l => l.Layer == "plan");
         Assert.That(plan.Stored, Is.False);
-        Assert.That(plan.PlanId, Is.EqualTo("0f3c9a52-6d1e-4b7a-9c2e-5a8d41f07b63"));
+        Assert.That(plan.PlanId, Is.EqualTo("sample-plan-2"));
+        Assert.That(plan.PublishId, Is.EqualTo("vPUBLISH1"));
     }
 
     [Test]
     public async Task GetNaming_KeepsDateLookingStringsVerbatim()
     {
-        // The examples hold no time; this puts one in a layer stamp to show the answer is not
+        // The recording holds no time; this puts one in a layer stamp to show the answer is not
         // re-parsed with date handling (it would come back as another format).
-        var answer = AnswerOf(GetNamingPlain);
-        answer["result"]["layers"][0]["stamp"] = "2026-12-25T10:30:01.0000000Z";
-        _connector.Answer(answer);
+        var step = Step("get");
+        step["result"]["layers"][0]["stamp"] = "2026-12-25T10:30:01.0000000Z";
+        _connector.Answer(step);
         var got = await _recognizer.GetNamingAsync();
 
         Assert.That(got.Layers[0].Stamp, Is.EqualTo("2026-12-25T10:30:01.0000000Z"));
@@ -163,78 +188,120 @@ public class NamingTests
 
     #region PublishNaming
 
-    private Task<NamingPublishResult> PublishAsIn(JObject example) =>
-        _recognizer.PublishNamingAsync(
-            (string)ParamOf(example, "target"),
-            ParamOf(example, "layer").ToObject<NamingCustomization>(),
-            (string)ParamOf(example, "baseStamp"),
-            (bool)ParamOf(example, "checkOnly"));
-
     [Test]
-    public async Task PublishNaming_SendsTheContractParams()
+    public async Task PublishNaming_SendsTheRecordedParams()
     {
-        _connector.Answer(AnswerOf(PublishApplied));
-        await PublishAsIn(PublishApplied);
+        foreach (var name in new[] { "publish plan", "publish plan, stale base", "publish plan, check only" })
+        {
+            var step = Step(name);
+            _connector.Answer(step);
+            await PublishAsIn(step);
 
-        var sent = Sent();
-        Assert.That((string)sent["method"], Is.EqualTo("PublishNaming"));
-        var want = new JObject(((JArray)PublishApplied["params"]).Select(p => new JProperty((string)p["name"], p["value"])));
-        Assert.That(JToken.DeepEquals(sent["params"], want), Is.True, $"sent {sent["params"]} but the example sends {want}");
+            AssertSentAsRecorded(step);
+        }
     }
 
     [Test]
     public async Task PublishNaming_NullLayer_SendsTheEmptyLayer()
     {
         // The contract: "null or absent is the empty layer (removes the target's customizations)".
-        // The SDK's request serializer leaves null members out, so it is sent absent.
-        _connector.Answer(AnswerOf(PublishApplied));
-        await _recognizer.PublishNamingAsync(NamingTarget.Global, null, null);
+        // The SDK's request serializer leaves null members out, so it is sent absent, as recorded.
+        var step = Step("publish global, no layer");
+        _connector.Answer(step);
+        var got = await _recognizer.PublishNamingAsync(NamingTarget.Global, null, null);
 
-        var p = Sent()["params"];
-        Assert.That(p?["layer"] == null || p["layer"].Type == JTokenType.Null, Is.True, $"sent {p}");
-        Assert.That((string)p["target"], Is.EqualTo("global"));
-        Assert.That((string)p["baseStamp"], Is.EqualTo(""));
-        Assert.That((bool)p["checkOnly"], Is.False);
+        AssertSentAsRecorded(step);
+        Assert.That(got.Status, Is.EqualTo(NamingPublishStatus.Applied));
+        Assert.That(got.Target, Is.EqualTo(NamingTarget.Global));
+        AssertNotice(got.Notice, step["result"]["notice"]);
+        AssertEffects(got.Effects, step["result"]["effects"]);
+        Assert.That(got.Effects.Single().SessionsReached, Is.EqualTo(0));
+        Assert.That((JArray)step["peerHears"], Is.Empty, "the engine raised no NamingChanged for it");
     }
 
     [Test]
     public async Task PublishNaming_Applied_DecodesStatusNoticeAndEffects()
     {
-        _connector.Answer(AnswerOf(PublishApplied));
-        var got = await PublishAsIn(PublishApplied);
-        var want = PublishApplied["result"]["value"];
+        var step = Step("publish plan");
+        _connector.Answer(step);
+        var got = await PublishAsIn(step);
+        var want = step["result"];
 
         Assert.That(got.Status, Is.EqualTo(NamingPublishStatus.Applied));
         Assert.That(got.IsApplied, Is.True);
         Assert.That(got.Target, Is.EqualTo((string)want["target"]));
+        Assert.That(got.Message, Is.Null);
         AssertNotice(got.Notice, want["notice"]);
-        var e = got.Effects.Single();
-        var we = want["effects"][0];
-        Assert.That(e.Layer, Is.EqualTo((string)we["layer"]));
-        Assert.That(e.CurrentStamp, Is.EqualTo((string)we["current_stamp"]));
-        Assert.That(e.NewStamp, Is.EqualTo((string)we["new_stamp"]));
-        Assert.That(e.EffectiveStamp, Is.EqualTo((string)we["effective_stamp"]));
-        Assert.That(e.ListsChanged, Is.EqualTo(we["lists_changed"].Select(t => (string)t)));
-        Assert.That(e.WordsAdded, Is.EqualTo(we["words_added"].Select(t => (string)t)));
+        AssertEffects(got.Effects, want["effects"]);
     }
 
     [Test]
     public async Task PublishNaming_Refused_IsReturned_NotThrown()
     {
-        // success=false, but the contract says the result still carries the status, message and notice.
-        var answer = AnswerOf(PublishRefused);
-        Assert.That((bool)answer["success"], Is.False);
-        _connector.Answer(answer);
+        // success=false, but the result still carries the status, message and notice.
+        var step = Step("publish plan, no scenario");
+        Assert.That((bool)step["success"], Is.False);
+        _connector.Answer(step);
 
         NamingPublishResult got = null;
-        Assert.DoesNotThrowAsync(async () => got = await PublishAsIn(PublishRefused));
-        var want = PublishRefused["result"]["value"];
+        Assert.DoesNotThrowAsync(async () => got = await PublishAsIn(step));
+        var want = step["result"];
 
         Assert.That(got.Status, Is.EqualTo(NamingPublishStatus.Refused));
         Assert.That(got.IsApplied, Is.False);
         Assert.That(got.Message, Is.EqualTo((string)want["message"]));
         AssertNotice(got.Notice, want["notice"]);
         Assert.That(got.Effects, Is.Empty);
+    }
+
+    [Test]
+    public async Task PublishNaming_StaleBase_IsReturned_NotThrown()
+    {
+        var step = Step("publish plan, stale base");
+        Assert.That((bool)step["success"], Is.False);
+        _connector.Answer(step);
+
+        NamingPublishResult got = null;
+        Assert.DoesNotThrowAsync(async () => got = await PublishAsIn(step));
+        var want = step["result"];
+
+        Assert.That(got.Status, Is.EqualTo(NamingPublishStatus.StaleBase));
+        Assert.That(got.IsApplied, Is.False);
+        Assert.That(got.Message, Is.EqualTo((string)want["message"]));
+        AssertNotice(got.Notice, want["notice"]);
+        Assert.That(got.Effects, Is.Empty);
+    }
+
+    [Test]
+    public async Task PublishNaming_CheckOnly_DecodesWhatWouldChange()
+    {
+        var step = Step("publish plan, check only");
+        _connector.Answer(step);
+        var got = await PublishAsIn(step);
+        var want = step["result"];
+
+        Assert.That(got.Status, Is.EqualTo(NamingPublishStatus.CheckOnly));
+        Assert.That(got.IsApplied, Is.False);
+        AssertNotice(got.Notice, want["notice"]);
+        AssertEffects(got.Effects, want["effects"]);
+        Assert.That(got.Effects.Single().WordsRemoved, Is.EqualTo(new[] { "MISCELLANEOUSDESIGNATORS: CAT" }));
+    }
+
+    [Test]
+    public async Task PublishNaming_ToleratesTheUndeclaredSchemaProperty()
+    {
+        // The engine's publish answers carry "schema", which the contract's NamingPublishResult does
+        // not declare (the vendored contract is left as it is). The client must read past it.
+        var declared = ((JObject)Contract.SelectToken("$..schemas.NamingPublishResult.properties"))
+            .Properties().Select(p => p.Name);
+        Assert.That(declared, Does.Not.Contain("schema"));
+        var step = Step("publish plan");
+        Assert.That((int)step["result"]["schema"], Is.EqualTo(1));
+        _connector.Answer(step);
+
+        NamingPublishResult got = null;
+        Assert.DoesNotThrowAsync(async () => got = await PublishAsIn(step));
+        Assert.That(got.Status, Is.EqualTo(NamingPublishStatus.Applied));
     }
 
     #endregion
@@ -244,19 +311,24 @@ public class NamingTests
     [Test]
     public void NamingChanged_IsDispatched()
     {
-        var heard = ObservedNamingChanged();
-        NamingNotice got = null;
-        _recognizer.OnNamingChanged += n => got = n;
+        // The applied plan publish raised two notices: before the store took the write, then after.
+        var step = Step("publish plan");
+        var got = new List<NamingNotice>();
+        _recognizer.OnNamingChanged += n => got.Add(n);
 
-        _connector.SimulateMessage(heard.ToString());
+        _connector.SimulateMessage(Heard(step, 0).ToString());
+        _connector.SimulateMessage(Heard(step, 1).ToString());
 
-        AssertNotice(got, heard["params"]);
+        Assert.That(got.Count, Is.EqualTo(2));
+        AssertNotice(got[0], step["peerHears"][0]["params"]);
+        AssertNotice(got[1], step["peerHears"][1]["params"]);
+        Assert.That(got.Select(n => n.Layers.Single(l => l.Layer == "plan").Stored), Is.EqualTo(new bool?[] { false, true }));
     }
 
     [Test]
     public void NamingChanged_WithoutAStamp_IsDropped()
     {
-        var heard = ObservedNamingChanged();
+        var heard = Heard(Step("publish plan"), 0);
         ((JObject)heard["params"]).Remove("stamp");
         int calls = 0;
         _recognizer.OnNamingChanged += _ => calls++;
@@ -270,7 +342,7 @@ public class NamingTests
     [Test]
     public void NamingChanged_KeepsDateLookingStringsVerbatim()
     {
-        var heard = ObservedNamingChanged();
+        var heard = Heard(Step("publish plan"), 0);
         heard["params"]["word_lists"][0]["entries"][0] = "2026-12-25T10:30:01.0000000Z";
         NamingNotice got = null;
         _recognizer.OnNamingChanged += n => got = n;
@@ -283,13 +355,14 @@ public class NamingTests
     [Test]
     public void WhenNamingChanged_CarriesTheEvent()
     {
-        var heard = ObservedNamingChanged();
-        var seen = new List<string>();
-        using var s = _recognizer.WhenNamingChanged.Subscribe(e => seen.Add(e.Notice.Stamp));
+        var step = Step("publish plan");
+        var seen = new List<bool?>();
+        using var s = _recognizer.WhenNamingChanged.Subscribe(e => seen.Add(e.Notice.Layers.Single(l => l.Layer == "plan").Stored));
 
-        _connector.SimulateMessage(heard.ToString());
+        _connector.SimulateMessage(Heard(step, 0).ToString());
+        _connector.SimulateMessage(Heard(step, 1).ToString());
 
-        Assert.That(seen, Is.EqualTo(new[] { (string)heard["params"]["stamp"] }));
+        Assert.That(seen, Is.EqualTo(new bool?[] { false, true }));
     }
 
     [Test]
