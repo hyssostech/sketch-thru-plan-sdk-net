@@ -480,6 +480,108 @@ public partial class StpRecognizer
 
     #endregion
 
+    #region Saved Views (STP-1821, contract shapes of sdk-js 25d1dc0)
+
+    /// <summary>
+    /// This plan's saved views. Sends <c>GetPlanViews</c>. A new or loaded plan has its own views:
+    /// read them again on NewScenario. To follow them live, attach <see cref="OnPlanViewAdded"/>,
+    /// <see cref="OnPlanViewModified"/> and <see cref="OnPlanViewDeleted"/>.
+    /// </summary>
+    public async Task<List<SavedView>> GetPlanViewsAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await SendRequestAsync("GetPlanViews", new { }, cancellationToken).ConfigureAwait(false);
+        return ReadVerbatim<List<SavedView>>(result) ?? new List<SavedView>();
+    }
+
+    /// <summary>
+    /// Add a saved view to This plan. Sends <c>AddPlanView</c>. A write that ran answers its
+    /// <see cref="PlanViewResult.Status"/>: <c>done</c>, or refused with nothing stored (an id the plan
+    /// already holds answers <c>stale</c>). <see cref="OnPlanViewAdded"/> goes to every client of the session.
+    /// A call STP cannot take is raised as <see cref="StpException"/>.
+    /// </summary>
+    /// <param name="view">The view: its id, name and filter-file entry.</param>
+    public async Task<PlanViewResult> AddPlanViewAsync(SavedViewInput view, CancellationToken cancellationToken = default)
+    {
+        var result = await SendRequestAsync("AddPlanView", new { view }, cancellationToken).ConfigureAwait(false);
+        return ReadVerbatim<PlanViewResult>(result);
+    }
+
+    /// <summary>
+    /// Change (or rename) a saved view of This plan. Sends <c>UpdatePlanView</c>. Answers <c>done</c>, or
+    /// <c>stale</c> when someone wrote the view since <paramref name="baseStamp"/>, or <c>gone</c>.
+    /// <see cref="OnPlanViewModified"/> goes to every client of the session. A blank stamp is refused
+    /// (<see cref="StpException"/>).
+    /// </summary>
+    /// <param name="view">The view as changed.</param>
+    /// <param name="baseStamp">The <see cref="SavedView.Stamp"/> of the version the change was made from.</param>
+    public async Task<PlanViewResult> UpdatePlanViewAsync(SavedViewInput view, string baseStamp, CancellationToken cancellationToken = default)
+    {
+        var result = await SendRequestAsync("UpdatePlanView", new { view, baseStamp = baseStamp ?? "" }, cancellationToken).ConfigureAwait(false);
+        return ReadVerbatim<PlanViewResult>(result);
+    }
+
+    /// <summary>
+    /// Delete a saved view of This plan. Sends <c>DeletePlanView</c>. Answers <c>done</c>, <c>stale</c> or
+    /// <c>gone</c>. <see cref="OnPlanViewDeleted"/> goes to every client of the session. A blank stamp is
+    /// refused (<see cref="StpException"/>).
+    /// </summary>
+    /// <param name="id">The view's id.</param>
+    /// <param name="baseStamp">The <see cref="SavedView.Stamp"/> of the version read.</param>
+    public async Task<PlanViewResult> DeletePlanViewAsync(string id, string baseStamp, CancellationToken cancellationToken = default)
+    {
+        var result = await SendRequestAsync("DeletePlanView", new { id, baseStamp = baseStamp ?? "" }, cancellationToken).ConfigureAwait(false);
+        return ReadVerbatim<PlanViewResult>(result);
+    }
+
+    /// <summary>
+    /// The Shared library of this server: views every plan and session can use. Sends
+    /// <c>ListSharedViews</c>. <see cref="SharedViewList.Available"/> is false, with a reason, when the
+    /// server has no Shared library it can use. To follow it live, attach <see cref="OnSharedViewChanged"/>.
+    /// </summary>
+    public async Task<SharedViewList> ListSharedViewsAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await SendRequestAsync("ListSharedViews", new { }, cancellationToken).ConfigureAwait(false);
+        return ReadVerbatim<SharedViewList>(result);
+    }
+
+    /// <summary>
+    /// Add a view to the Shared library, or change one. Sends <c>PublishSharedView</c>. A blank
+    /// <paramref name="baseStamp"/> (the default) publishes a new view; an id the library holds then answers
+    /// <c>stale</c>. Refusals with nothing stored: <c>stale</c>, <c>gone</c>, <c>name_taken</c>,
+    /// <c>plan_only</c>, <c>invalid</c>, <c>unavailable</c> (see <see cref="SharedViewStatus"/>).
+    /// <see cref="OnSharedViewChanged"/> goes to every client of the server.
+    /// </summary>
+    /// <param name="view">The view: its id, name and filter-file entry.</param>
+    /// <param name="baseStamp">The stamp of the version the change was made from; "" for a new view.</param>
+    public async Task<SharedViewResult> PublishSharedViewAsync(SavedViewInput view, string baseStamp = "", CancellationToken cancellationToken = default)
+    {
+        var result = await SendRequestAsync("PublishSharedView", new { view, baseStamp = baseStamp ?? "" }, cancellationToken).ConfigureAwait(false);
+        return ReadVerbatim<SharedViewResult>(result);
+    }
+
+    /// <summary>
+    /// Delete a view of the Shared library. Sends <c>DeleteSharedView</c>. Answers <c>done</c>, or
+    /// refused with nothing stored. <see cref="OnSharedViewChanged"/> goes to every client of the server.
+    /// A blank stamp is refused (<see cref="StpException"/>).
+    /// </summary>
+    /// <param name="id">The view's id.</param>
+    /// <param name="baseStamp">The <see cref="SavedView.Stamp"/> of the version read.</param>
+    public async Task<SharedViewResult> DeleteSharedViewAsync(string id, string baseStamp, CancellationToken cancellationToken = default)
+    {
+        var result = await SendRequestAsync("DeleteSharedView", new { id, baseStamp = baseStamp ?? "" }, cancellationToken).ConfigureAwait(false);
+        return ReadVerbatim<SharedViewResult>(result);
+    }
+
+    // A result read with no date handling: a view's time and its filter's values stay as sent.
+    private static T ReadVerbatim<T>(string json) where T : class
+    {
+        if (string.IsNullOrEmpty(json)) return null;
+        using var reader = new JsonTextReader(new System.IO.StringReader(json)) { DateParseHandling = DateParseHandling.None };
+        return new JsonSerializer { DateParseHandling = DateParseHandling.None }.Deserialize<T>(reader);
+    }
+
+    #endregion
+
     #region C2SIM
 
     public async Task<string> GetC2SIMContentAsync(

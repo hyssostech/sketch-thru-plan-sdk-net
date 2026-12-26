@@ -94,6 +94,12 @@ public delegate void TaskEventModifiedDelegate(string poid, TaskHistoryEntry ent
 public delegate void BatchStartedDelegate(string batchId, string kind, int expected, bool isOwn, string origin);
 public delegate void BatchEndedDelegate(string batchId, string kind, string status, int informs, bool isOwn, string origin);
 
+// Saved views (STP-1821), contract shapes of sdk-js 25d1dc0.
+public delegate void PlanViewAddedDelegate(string poid, SavedView view, bool isUndo, string batchId);
+public delegate void PlanViewModifiedDelegate(string poid, SavedView view, bool isUndo, string batchId);
+public delegate void PlanViewDeletedDelegate(string poid, bool isUndo, string batchId);
+public delegate void SharedViewChangedDelegate(string action, string id, SavedView view);
+
 #endregion
 
 #region EventArgs
@@ -270,6 +276,42 @@ public class BatchEndedEventArgs
     { BatchId = batchId; Kind = kind; Status = status; Informs = informs; IsOwn = isOwn; Origin = origin; }
 }
 
+/// <summary><see cref="StpRecognizer.WhenPlanViewAdded"/> / <see cref="StpRecognizer.WhenPlanViewModified"/>: a saved view of This plan.</summary>
+public class PlanViewEventArgs
+{
+    /// <summary>The view's id.</summary>
+    public string Poid { get; }
+    /// <summary>The view as stored.</summary>
+    public SavedView View { get; }
+    public bool IsUndo { get; }
+    /// <summary>The batch it arrived in, or null.</summary>
+    public string BatchId { get; }
+    public PlanViewEventArgs(string poid, SavedView view, bool isUndo, string batchId) { Poid = poid; View = view; IsUndo = isUndo; BatchId = batchId; }
+}
+
+/// <summary><see cref="StpRecognizer.WhenPlanViewDeleted"/>: a saved view of This plan was deleted.</summary>
+public class PlanViewDeletedEventArgs
+{
+    /// <summary>The view's id.</summary>
+    public string Poid { get; }
+    public bool IsUndo { get; }
+    /// <summary>The batch it arrived in, or null.</summary>
+    public string BatchId { get; }
+    public PlanViewDeletedEventArgs(string poid, bool isUndo, string batchId) { Poid = poid; IsUndo = isUndo; BatchId = batchId; }
+}
+
+/// <summary><see cref="StpRecognizer.WhenSharedViewChanged"/>: a view of the Shared library changed.</summary>
+public class SharedViewChangedEventArgs
+{
+    /// <summary>added, modified or deleted.</summary>
+    public string Action { get; }
+    /// <summary>The view's id.</summary>
+    public string Id { get; }
+    /// <summary>The view as stored; null for a delete.</summary>
+    public SavedView View { get; }
+    public SharedViewChangedEventArgs(string action, string id, SavedView view) { Action = action; Id = id; View = view; }
+}
+
 #endregion
 
 public partial class StpRecognizer
@@ -399,6 +441,29 @@ public partial class StpRecognizer
     /// cancelled, failed, abandoned or expired; <c>informs</c> is 0 when unknown. Wire event <c>BatchEnded</c>.
     /// </summary>
     public event BatchEndedDelegate OnBatchEnded;
+
+    /// <summary>
+    /// A saved view was added to This plan (STP-1821), by any client of the session. Wire event
+    /// <c>PlanViewAdded</c>; <c>poid</c> is the view's id. Subscribed only while a handler is attached.
+    /// </summary>
+    public event PlanViewAddedDelegate OnPlanViewAdded;
+    /// <summary>
+    /// A saved view of This plan changed (STP-1821), a rename included, by any client of the session.
+    /// Wire event <c>PlanViewModified</c>. Subscribed only while a handler is attached.
+    /// </summary>
+    public event PlanViewModifiedDelegate OnPlanViewModified;
+    /// <summary>
+    /// A saved view of This plan was deleted (STP-1821), by any client of the session. A new or loaded
+    /// plan drops its views without it: read them again on NewScenario. Wire event <c>PlanViewDeleted</c>.
+    /// Subscribed only while a handler is attached.
+    /// </summary>
+    public event PlanViewDeletedDelegate OnPlanViewDeleted;
+    /// <summary>
+    /// A view of the Shared library was added, modified or deleted (STP-1821), by any client of the
+    /// server, whatever its session. <c>action</c> is added, modified or deleted; <c>view</c> is null for
+    /// a delete. Wire event <c>SharedViewChanged</c>. Subscribed only while a handler is attached.
+    /// </summary>
+    public event SharedViewChangedDelegate OnSharedViewChanged;
 
     #endregion
 
@@ -587,6 +652,34 @@ public partial class StpRecognizer
             handler => (batchId, kind, status, informs, isOwn, origin) => handler(new BatchEndedEventArgs(batchId, kind, status, informs, isOwn, origin)),
             h => OnBatchEnded += h,
             h => OnBatchEnded -= h);
+
+    /// <summary><see cref="OnPlanViewAdded"/> as a stream (wire event <c>PlanViewAdded</c>).</summary>
+    public IObservable<PlanViewEventArgs> WhenPlanViewAdded =>
+        Observable.FromEvent<PlanViewAddedDelegate, PlanViewEventArgs>(
+            handler => (poid, view, isUndo, batchId) => handler(new PlanViewEventArgs(poid, view, isUndo, batchId)),
+            h => OnPlanViewAdded += h,
+            h => OnPlanViewAdded -= h);
+
+    /// <summary><see cref="OnPlanViewModified"/> as a stream (wire event <c>PlanViewModified</c>).</summary>
+    public IObservable<PlanViewEventArgs> WhenPlanViewModified =>
+        Observable.FromEvent<PlanViewModifiedDelegate, PlanViewEventArgs>(
+            handler => (poid, view, isUndo, batchId) => handler(new PlanViewEventArgs(poid, view, isUndo, batchId)),
+            h => OnPlanViewModified += h,
+            h => OnPlanViewModified -= h);
+
+    /// <summary><see cref="OnPlanViewDeleted"/> as a stream (wire event <c>PlanViewDeleted</c>).</summary>
+    public IObservable<PlanViewDeletedEventArgs> WhenPlanViewDeleted =>
+        Observable.FromEvent<PlanViewDeletedDelegate, PlanViewDeletedEventArgs>(
+            handler => (poid, isUndo, batchId) => handler(new PlanViewDeletedEventArgs(poid, isUndo, batchId)),
+            h => OnPlanViewDeleted += h,
+            h => OnPlanViewDeleted -= h);
+
+    /// <summary><see cref="OnSharedViewChanged"/> as a stream (wire event <c>SharedViewChanged</c>).</summary>
+    public IObservable<SharedViewChangedEventArgs> WhenSharedViewChanged =>
+        Observable.FromEvent<SharedViewChangedDelegate, SharedViewChangedEventArgs>(
+            handler => (action, id, view) => handler(new SharedViewChangedEventArgs(action, id, view)),
+            h => OnSharedViewChanged += h,
+            h => OnSharedViewChanged -= h);
 
     #endregion
 }

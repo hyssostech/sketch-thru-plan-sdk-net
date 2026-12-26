@@ -3,7 +3,9 @@
 Every method and event of the STP contract (`sketch-thru-plan-api.json`, contract 0.9.11), the JavaScript sample
 that shows it, and the .NET sample that shows it. The capability names are the contract's, the same names the
 JavaScript SDK's table ([samples/PARITY.md](https://github.com/hyssostech/sketch-thru-plan-sdk-js/blob/main/samples/PARITY.md)
-in hyssostech/sketch-thru-plan-sdk-js) uses, so the two tables line up row by row.
+in hyssostech/sketch-thru-plan-sdk-js) uses, so the two tables line up row by row. Rows marked (5.12.1) are the
+saved view calls and events of STP 5.12.1, from the contract shapes of the JavaScript SDK's views work; the pinned
+contract is still 0.9.11, so the coverage test does not check them yet.
 
 * **JS sample** - the samples under `samples/` of the JavaScript SDK (`quickstart/js` and `quickstart/ts` are its
   quickstarts); "via" names the higher-level JS call that sends the method
@@ -98,6 +100,13 @@ Where one .NET method has a text overload and an `ObjectSet` overload, the row n
 | GetScenarioTaskOrgList | **none** | TaskOrgSample | `GetScenarioTaskOrgsAsync` |
 | GetTaskOrgObjects | **none** | **none** | `GetTaskOrgObjectsAsync` |
 | SearchSymbol (client) | symbolsearch | EditingSample | `SymbolSearch.Search` |
+| GetPlanViews (5.12.1) | **none** | ScenarioSample | `GetPlanViewsAsync` |
+| AddPlanView (5.12.1) | **none** | ScenarioSample | `AddPlanViewAsync` |
+| UpdatePlanView (5.12.1) | **none** | ScenarioSample | `UpdatePlanViewAsync` |
+| DeletePlanView (5.12.1) | **none** | ScenarioSample | `DeletePlanViewAsync` |
+| ListSharedViews (5.12.1) | **none** | ScenarioSample | `ListSharedViewsAsync` |
+| PublishSharedView (5.12.1) | **none** | ScenarioSample | `PublishSharedViewAsync` |
+| DeleteSharedView (5.12.1) | **none** | ScenarioSample | `DeleteSharedViewAsync` |
 
 ## Events
 
@@ -137,5 +146,9 @@ Where one .NET method has a text overload and an `ObjectSet` overload, the row n
 | RoleSwitched | arcgis/react, arcgis/ts, c2sim, commands, roles, scenario, session | C2SIMSample, RolesSample, SessionSample | `OnRoleSwitched` |
 | BatchStarted | batches | ScenarioSample | `OnBatchStarted` |
 | BatchEnded | batches | ScenarioSample | `OnBatchEnded` |
+| PlanViewAdded (5.12.1) | **none** | ScenarioSample | `OnPlanViewAdded` |
+| PlanViewModified (5.12.1) | **none** | ScenarioSample | `OnPlanViewModified` |
+| PlanViewDeleted (5.12.1) | **none** | ScenarioSample | `OnPlanViewDeleted` |
+| SharedViewChanged (5.12.1) | **none** | ScenarioSample | `OnSharedViewChanged` |
 | StpMessage | arcgis/react, arcgis/ts, basic, batches, c2sim, commands, objectsets, quickstart/js, quickstart/ts, roles, scenario, session, taskhistory, tasks, to | C2SIMSample, DotNetFrameworkSample, EditingSample, RolesSample, ScenarioSample, SessionSample, SpeechSample, TaskOrgSample, TaskingSample, quickstart | `OnStpMessage` |
 | RequestResponse | every sample (transport) | every sample (transport) | - |

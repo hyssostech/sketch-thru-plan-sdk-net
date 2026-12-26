@@ -139,6 +139,9 @@ public partial class Form1 : Form
             // Batches - see Form1.ObjectSets.cs
             SubscribeBatchEvents();
 
+            // Saved views - see Form1.Views.cs
+            SubscribeViewEvents();
+
             // Attempt to connect
             ShowStpMessage("---------------------------------");
             ShowStpMessage("Connecting...");
@@ -175,6 +178,9 @@ public partial class Form1 : Form
 
         // Object set / batch panel - see Form1.ObjectSets.cs
         ShowObjectSetPanel();
+
+        // Saved view panel - see Form1.Views.cs
+        ShowViewPanel();
 
         // Offer to join ongoing session if there is one, or start new scenario otherwise
         if (await _stpRecognizer.HasActiveScenarioAsync())

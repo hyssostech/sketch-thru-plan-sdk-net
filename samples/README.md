@@ -11,7 +11,7 @@ Samples that illustrate the foundational capabilities exposed by the SDK through
   multiple related symbols on the map, and each task's history and comments
 
 * [Scenario sample](./ScenarioSample) - Management of scenario data: new, join, save and load; object set
-  snapshots loaded, imported and synchronized with a load timeout; batches
+  snapshots loaded, imported and synchronized with a load timeout; batches; saved views and the Shared library
 
     * [Speech sample](./SpeechSample) - Standalone app with self-contained speech recognition (using Microsoft
       Cognitive Services)
@@ -40,6 +40,7 @@ describes only what it adds.
 | Task history and comments (`GetTaskHistory`, `AddTaskComment`, `EditTaskComment`, `DeleteTaskComment`) | [TaskingSample](./TaskingSample) | `GetTaskHistoryAsync`, `AddTaskCommentAsync`, `EditTaskCommentAsync`, `DeleteTaskCommentAsync`, `User` | taskhistory |
 | Task history events (`TaskEventAdded`, `TaskEventModified`) | [TaskingSample](./TaskingSample) | `OnTaskEventAdded`, `OnTaskEventModified` | taskhistory, batches |
 | Batches (`BatchStarted`, `BatchEnded`, `batchId`) | [ScenarioSample](./ScenarioSample) | `OnBatchStarted`, `OnBatchEnded`, `On*Ext` | batches |
+| Saved views and the Shared library (STP 5.12.1) | [ScenarioSample](./ScenarioSample) | `GetPlanViewsAsync`, `AddPlanViewAsync`, `UpdatePlanViewAsync`, `DeletePlanViewAsync`, `ListSharedViewsAsync`, `PublishSharedViewAsync`, `DeleteSharedViewAsync`, `OnPlanViewAdded` / `Modified` / `Deleted`, `OnSharedViewChanged` | none |
 | Object set loads with a timeout and the timed-out-load report | [ScenarioSample](./ScenarioSample), [TaskOrgSample](./TaskOrgSample) | `LoadNewScenarioAsync`, `ImportSTPDataAsync`, `SyncScenarioSessionAsync`, `ImportTaskOrgAsync` (`ObjectSet`, `TimeSpan`), `StpObjectSetLoadException` | objectsets |
 | Symbol search (`SearchSymbol`) | [EditingSample](./EditingSample) | `SymbolIndex.LoadDefault`, `SymbolSearch.Search` | symbolsearch |
 | C2SIM options, including `refuseUnconfirmedPlaceholders` | [C2SIMSample](./C2SIMSample) | `StpC2SIMOptions`, `GetC2SIMContentAsync`, `PushC2SIMContentAsync`, `PullC2SIMInitializationContentAsync` | c2sim |

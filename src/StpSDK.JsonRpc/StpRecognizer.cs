@@ -211,6 +211,10 @@ public partial class StpRecognizer : IDisposable
         if (OnTaskEventModified != null) solvables.Add("TaskEventModified");
         if (OnBatchStarted != null) solvables.Add("BatchStarted");
         if (OnBatchEnded != null) solvables.Add("BatchEnded");
+        if (OnPlanViewAdded != null) solvables.Add("PlanViewAdded");
+        if (OnPlanViewModified != null) solvables.Add("PlanViewModified");
+        if (OnPlanViewDeleted != null) solvables.Add("PlanViewDeleted");
+        if (OnSharedViewChanged != null) solvables.Add("SharedViewChanged");
 
         return solvables;
     }
@@ -296,6 +300,10 @@ public partial class StpRecognizer : IDisposable
                 "TaskEventModified" => HandleTaskEventModified,
                 "BatchStarted" => HandleBatchStarted,
                 "BatchEnded" => HandleBatchEnded,
+                "PlanViewAdded" => HandlePlanViewAdded,
+                "PlanViewModified" => HandlePlanViewModified,
+                "PlanViewDeleted" => HandlePlanViewDeleted,
+                "SharedViewChanged" => HandleSharedViewChanged,
                 _ => null,
             };
             if (handler == null)
@@ -317,7 +325,9 @@ public partial class StpRecognizer : IDisposable
             // JObject.Parse above turns any ISO-8601-looking string into a DateTime, which ToObject
             // then renders back in the current culture. Read these payloads verbatim instead, so the
             // entry carries exactly what the engine sent (a comment that looks like a date included).
-            if (method == "TaskEventAdded" || method == "TaskEventModified")
+            // A saved view's filter is free-form JSON, and its written time a string: read them verbatim too.
+            if (method == "TaskEventAdded" || method == "TaskEventModified"
+                || method == "PlanViewAdded" || method == "PlanViewModified" || method == "SharedViewChanged")
                 p = ParseVerbatim(json)["params"];
 
             handler(p);
@@ -825,6 +835,66 @@ public partial class StpRecognizer : IDisposable
         bool isOwn = p["isOwn"]?.Type == JTokenType.Boolean && p["isOwn"].Value<bool>();
         string origin = p["origin"]?.ToString();
         OnBatchEnded?.Invoke(batchId, kind, status, informs, isOwn, origin);
+    }
+
+    private static SavedView ViewOf(JToken p)
+    {
+        var v = p["view"];
+        return v == null || v.Type != JTokenType.Object ? null : v.ToObject<SavedView>();
+    }
+
+    private static bool IsUndoOf(JToken p) => p["isUndo"]?.Type == JTokenType.Boolean && p["isUndo"].Value<bool>();
+
+    private void HandlePlanViewAdded(JToken p)
+    {
+        string poid = p["poid"]?.ToString();
+        var view = ViewOf(p);
+        if (string.IsNullOrEmpty(poid) || view == null)
+        {
+            Dropped("poid was missing or view was missing");
+            return;
+        }
+
+        OnPlanViewAdded?.Invoke(poid, view, IsUndoOf(p), BatchIdOf(p));
+    }
+
+    private void HandlePlanViewModified(JToken p)
+    {
+        string poid = p["poid"]?.ToString();
+        var view = ViewOf(p);
+        if (string.IsNullOrEmpty(poid) || view == null)
+        {
+            Dropped("poid was missing or view was missing");
+            return;
+        }
+
+        OnPlanViewModified?.Invoke(poid, view, IsUndoOf(p), BatchIdOf(p));
+    }
+
+    private void HandlePlanViewDeleted(JToken p)
+    {
+        string poid = p["poid"]?.ToString();
+        if (string.IsNullOrEmpty(poid))
+        {
+            Dropped("poid was missing");
+            return;
+        }
+
+        OnPlanViewDeleted?.Invoke(poid, IsUndoOf(p), BatchIdOf(p));
+    }
+
+    private void HandleSharedViewChanged(JToken p)
+    {
+        string action = p["action"]?.ToString();
+        string id = p["id"]?.ToString();
+        if (string.IsNullOrEmpty(action) || string.IsNullOrEmpty(id))
+        {
+            Dropped("action was missing or id was missing");
+            return;
+        }
+
+        // view is null for a delete.
+        OnSharedViewChanged?.Invoke(action, id, ViewOf(p));
     }
 
     #endregion

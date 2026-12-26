@@ -5,6 +5,46 @@ The Sketch-Thru-Plan (STP) .NET SDK is published to NuGet as
 for the SDK; notable changes to the accompanying samples, quickstart, and
 plugins are folded in under the relevant versions.
 
+## Version 0.7.0
+
+### Summary
+
+**Saved views for STP 5.12.1 (STP-2048): the plan's named filters and the
+server's Shared library.**
+
+- New: `GetPlanViewsAsync`, `AddPlanViewAsync`, `UpdatePlanViewAsync` and
+  `DeletePlanViewAsync`, with the `OnPlanViewAdded`, `OnPlanViewModified` and
+  `OnPlanViewDeleted` events (and `WhenPlanView*` streams).
+- New: `ListSharedViewsAsync`, `PublishSharedViewAsync` and
+  `DeleteSharedViewAsync`, with the `OnSharedViewChanged` event (and
+  `WhenSharedViewChanged`).
+- New types: `SavedView`, `SavedViewInput`, `PlanViewResult`,
+  `SharedViewResult`, `SharedViewList`, `PlanViewStatus`, `SharedViewStatus`.
+- Samples: a Saved views panel in ScenarioSample.
+
+### Notes
+
+**Writes answer a status.** Every write but a first publish names the stamp of
+the version it was made from. A write that ran answers a status: `done` changed
+something; `stale`, `gone`, `no_scenario`, and for the Shared library
+`name_taken`, `plan_only`, `invalid` and `unavailable`, say why not, with a
+message. A call the engine refuses (for example one with no `baseStamp`)
+throws `StpException` with the engine's text.
+
+**The filter is raw.** `SavedView.Filter` is a `JObject`, sent and returned
+as is; the SDK does not model it. View payloads are read without date
+conversion, so `Written` and any date-like string inside a filter arrive
+exactly as the engine sent them.
+
+**Subscriptions.** Each view event is subscribed only while a handler is
+attached, as every other event is; a client that attaches none registers with
+the same event names as before.
+
+**Contract.** The shapes are those of the JavaScript SDK's views work, and the
+tests run against answers recorded from the engine's own code
+(`TestData/Views`). The vendored contract is still 0.9.11, so the coverage test
+does not check the view calls yet.
+
 ## Version 0.6.1
 
 ### Summary

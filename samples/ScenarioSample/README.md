@@ -10,6 +10,7 @@ This sample extends the [Tasking sample](../TaskingSample), adding capabilities 
 * Snapshots of the scenario as an object set, loaded back as a new scenario, imported into the current one or
   synchronized with the session - with a load timeout, and the engine's report when a load does not complete
 * Batches: following the BatchStarted / BatchEnded events and the batchId each object event carries
+* Saved views (STP 5.12.1): named filters kept with the plan, and the Shared library every plan on the server reads
 
 Here just the particular aspects illustrated by the sample are described.
 Details shared by all samples are described in the [main samples page](../README.md). 
@@ -427,3 +428,30 @@ A client can use batches to defer work - for example redraw the map once, at `Ba
 every object. It should still handle each object as it arrives: an engine that predates batches sends no
 `BatchStarted` / `BatchEnded`, and a null `batchId`. The same streams are available as observables
 (`WhenBatchStarted`, `WhenBatchEnded`) for apps built on Reactive Extensions.
+
+## Saved views
+
+The `Saved views` panel ([Form1.Views.cs](./Form1.Views.cs)) opens next to the main window once connected; the
+`Saved views` toolbar button shows it again if it is closed. It needs STP 5.12.1 or later.
+
+A saved view is a named filter. The plan keeps its own views (`GetPlanViewsAsync`, `AddPlanViewAsync`,
+`UpdatePlanViewAsync`, `DeletePlanViewAsync`), and the server keeps a Shared library that every plan can read
+(`ListSharedViewsAsync`, `PublishSharedViewAsync`, `DeleteSharedViewAsync`). The SDK keeps the filter as raw JSON
+(`SavedView.Filter`, a `JObject`): it sends what it is given and returns what the engine stored.
+
+```csharp
+PlanViewResult added = await _stpRecognizer.AddPlanViewAsync(new SavedViewInput { Id = id, Name = name, Filter = filter });
+// Every later write names the stamp of the version it was made from
+PlanViewResult changed = await _stpRecognizer.UpdatePlanViewAsync(input, view.Stamp);
+SharedViewResult published = await _stpRecognizer.PublishSharedViewAsync(SavedViewInput.From(view));   // a new Shared view
+```
+
+A write that ran answers a status: `done` is the only one that changed anything. `stale` means someone changed
+the view since the version named, `gone` that it no longer exists; the Shared library also answers `name_taken`,
+`plan_only` (a view that picks objects of one plan), `invalid` and `unavailable`. The constants are in
+`PlanViewStatus` and `SharedViewStatus`. A call the engine refuses - for example a missing stamp - throws.
+
+`OnPlanViewAdded`, `OnPlanViewModified` and `OnPlanViewDeleted` report changes to the plan's views by any client
+of the session; `OnSharedViewChanged` reports changes to the Shared library by any client of the server, with
+`view` null for a delete. A new or loaded plan drops its views without a `PlanViewDeleted`, so the sample reads
+them again on `OnNewScenario`. The same streams are available as observables (`WhenPlanViewAdded`, ...).
