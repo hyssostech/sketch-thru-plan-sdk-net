@@ -368,7 +368,7 @@ public class NamingTests
     [Test]
     public async Task NoHandler_DoesNotSubscribeNamingChanged()
     {
-        // Engines before 5.12.1 do not know the name: a client that attaches no naming handler
+        // For an engine that does not know the event name: a client that attaches no naming handler
         // registers exactly as it did before.
         var reg = new RegistrationCapturingConnector();
         using var recognizer = new StpRecognizer(reg);

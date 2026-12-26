@@ -589,8 +589,8 @@ public partial class StpRecognizer
     /// when no plan is loaded). Sends <c>GetNaming</c>. The notice is the full difference from the
     /// shipped baseline, with its <see cref="NamingNotice.Stamp"/> and the stamp of each layer: the
     /// baseStamp a <see cref="PublishNamingAsync"/> needs is the target layer's stamp. To follow it
-    /// live, attach <see cref="OnNamingChanged"/>. Engines before 5.12.1 refuse it
-    /// (<see cref="StpException"/>).
+    /// live, attach <see cref="OnNamingChanged"/>. An engine that does not take the call answers a
+    /// refusal, raised as <see cref="StpException"/>.
     /// </summary>
     public async Task<NamingNotice> GetNamingAsync(CancellationToken cancellationToken = default)
     {
@@ -604,8 +604,8 @@ public partial class StpRecognizer
     /// Answers a <see cref="NamingPublishResult"/>: <c>applied</c>, <c>check_only</c>, or - with nothing
     /// stored - <c>stale_base</c> (someone published since <paramref name="baseStamp"/>: reload, re-apply,
     /// publish again) or <c>refused</c> (for example a plan publish with no plan loaded). STP answers the
-    /// last two with success=false; they are returned here, not raised. A call STP cannot take
-    /// (an engine before 5.12.1) is raised as <see cref="StpException"/>.
+    /// last two with success=false; they are returned here, not raised. A call the engine does not
+    /// take at all is raised as <see cref="StpException"/>.
     /// An applied publish that changes a loaded plan's convention sends <see cref="OnNamingChanged"/>.
     /// </summary>
     /// <param name="target"><see cref="NamingTarget.Global"/> or <see cref="NamingTarget.Plan"/>.</param>

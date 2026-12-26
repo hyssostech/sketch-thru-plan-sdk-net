@@ -459,7 +459,7 @@ them again on `OnNewScenario`. The same streams are available as observables (`W
 ## Unit naming
 
 The `Naming` toolbar button ([Form1.Naming.cs](./Form1.Naming.cs)) reads the naming customization in effect with
-`GetNamingAsync` and logs it: its stamp, layers and any issues. It needs STP 5.12.1 or later. The sample also logs
+`GetNamingAsync` and logs it: its stamp, layers and any issues. It was checked against STP 5.12.1. The sample also logs
 `OnNamingChanged`, which reports a change to the naming by any client.
 
 ```csharp
