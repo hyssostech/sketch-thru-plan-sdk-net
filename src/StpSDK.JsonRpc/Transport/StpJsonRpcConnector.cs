@@ -298,6 +298,22 @@ public class StpJsonRpcConnector : IStpExtendedConnector
             : text;
     }
 
+    /// <summary>
+    /// The exception a success=false answer raises: <see cref="StpException"/>, its message as
+    /// always, with the result it carried kept under <see cref="RefusalResultKey"/> in Data, so a call
+    /// whose refusals are themselves results (PublishNaming's stale_base and refused, STP-1706) can
+    /// return them instead of raising.
+    /// </summary>
+    internal static StpException Refusal(JToken result)
+    {
+        var ex = new StpException(RefusalMessage(result), null);
+        if (result != null && result.Type != JTokenType.Null)
+            ex.Data[RefusalResultKey] = result.ToString(Formatting.None);
+        return ex;
+    }
+
+    internal const string RefusalResultKey = "StpSDK.RefusalResult";
+
     internal Task ProcessMessageAsync(string json)
     {
         try
@@ -313,7 +329,7 @@ public class StpJsonRpcConnector : IStpExtendedConnector
                     if (responseParams.Success)
                         tcs.TrySetResult(responseParams.Result?.ToString());
                     else
-                        tcs.TrySetException(new StpException(RefusalMessage(responseParams.Result), null));
+                        tcs.TrySetException(Refusal(responseParams.Result));
                 }
             }
             else

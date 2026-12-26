@@ -455,3 +455,18 @@ the view since the version named, `gone` that it no longer exists; the Shared li
 of the session; `OnSharedViewChanged` reports changes to the Shared library by any client of the server, with
 `view` null for a delete. A new or loaded plan drops its views without a `PlanViewDeleted`, so the sample reads
 them again on `OnNewScenario`. The same streams are available as observables (`WhenPlanViewAdded`, ...).
+
+## Unit naming
+
+The `Naming` toolbar button ([Form1.Naming.cs](./Form1.Naming.cs)) reads the naming customization in effect with
+`GetNamingAsync` and logs it: its stamp, layers and any issues. It needs STP 5.12.1 or later. The sample also logs
+`OnNamingChanged`, which reports a change to the naming by any client.
+
+```csharp
+NamingNotice naming = await _stpRecognizer.GetNamingAsync();
+// A write names the stamp it was made from; checkOnly validates without applying
+NamingPublishResult r = await _stpRecognizer.PublishNamingAsync(NamingTarget.Plan, layer, naming.Stamp, checkOnly: true);
+```
+
+The sample only reads. A publish answers a status (`NamingPublishStatus`): `applied`, `check_only`, `stale_base`
+(the naming changed since the stamp named) or `refused` (with its issues); the last two are returned, not thrown.

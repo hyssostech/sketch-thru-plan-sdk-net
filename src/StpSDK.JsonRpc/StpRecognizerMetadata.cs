@@ -582,6 +582,68 @@ public partial class StpRecognizer
 
     #endregion
 
+    #region Naming (STP-1706, STP-1823; joined STP 5.12.1 contract, sdk-js bb4d027)
+
+    /// <summary>
+    /// The effective naming convention of the plan this client has loaded (the server's convention
+    /// when no plan is loaded). Sends <c>GetNaming</c>. The notice is the full difference from the
+    /// shipped baseline, with its <see cref="NamingNotice.Stamp"/> and the stamp of each layer: the
+    /// baseStamp a <see cref="PublishNamingAsync"/> needs is the target layer's stamp. To follow it
+    /// live, attach <see cref="OnNamingChanged"/>. Engines before 5.12.1 refuse it
+    /// (<see cref="StpException"/>).
+    /// </summary>
+    public async Task<NamingNotice> GetNamingAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await SendRequestAsync("GetNaming", new { }, cancellationToken).ConfigureAwait(false);
+        return ReadVerbatim<NamingNotice>(result);
+    }
+
+    /// <summary>
+    /// Publish a naming customization layer. Sends <c>PublishNaming</c>. The layer replaces the target
+    /// layer whole; a null layer is the empty layer (it removes the target's customizations).
+    /// Answers a <see cref="NamingPublishResult"/>: <c>applied</c>, <c>check_only</c>, or - with nothing
+    /// stored - <c>stale_base</c> (someone published since <paramref name="baseStamp"/>: reload, re-apply,
+    /// publish again) or <c>refused</c> (for example a plan publish with no plan loaded). STP answers the
+    /// last two with success=false; they are returned here, not raised. A call STP cannot take
+    /// (an engine before 5.12.1) is raised as <see cref="StpException"/>.
+    /// An applied publish that changes a loaded plan's convention sends <see cref="OnNamingChanged"/>.
+    /// </summary>
+    /// <param name="target"><see cref="NamingTarget.Global"/> or <see cref="NamingTarget.Plan"/>.</param>
+    /// <param name="layer">The whole layer, or null for the empty layer.</param>
+    /// <param name="baseStamp">The target layer's stamp the edit started from; blank for a layer that
+    /// did not exist. For a plan it may be <c>STAMP@PLAN_ID</c>, so the engine refuses the publish into
+    /// any other plan.</param>
+    /// <param name="checkOnly">Store nothing and answer what would change.</param>
+    public async Task<NamingPublishResult> PublishNamingAsync(string target, NamingCustomization layer, string baseStamp = "",
+        bool checkOnly = false, CancellationToken cancellationToken = default)
+    {
+        string result;
+        try
+        {
+            result = await SendRequestAsync("PublishNaming", new { target, baseStamp = baseStamp ?? "", checkOnly, layer },
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (StpException refusal) when (PublishResultOf(refusal) is string carried)
+        {
+            result = carried;
+        }
+        return ReadVerbatim<NamingPublishResult>(result);
+    }
+
+    /// <summary>The NamingPublishResult a success=false PublishNaming answer carried, or null.</summary>
+    private static string PublishResultOf(StpException refusal)
+    {
+        if (refusal.Data[StpJsonRpcConnector.RefusalResultKey] is not string json) return null;
+        try
+        {
+            using var reader = new JsonTextReader(new System.IO.StringReader(json)) { DateParseHandling = DateParseHandling.None };
+            return JToken.Load(reader) is JObject o && o["status"] != null ? json : null;
+        }
+        catch (JsonException) { return null; }
+    }
+
+    #endregion
+
     #region C2SIM
 
     public async Task<string> GetC2SIMContentAsync(

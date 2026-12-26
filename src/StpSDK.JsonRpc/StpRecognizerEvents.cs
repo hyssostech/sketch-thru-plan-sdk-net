@@ -100,6 +100,9 @@ public delegate void PlanViewModifiedDelegate(string poid, SavedView view, bool 
 public delegate void PlanViewDeletedDelegate(string poid, bool isUndo, string batchId);
 public delegate void SharedViewChangedDelegate(string action, string id, SavedView view);
 
+// Naming (STP-1706), joined STP 5.12.1 contract.
+public delegate void NamingChangedDelegate(NamingNotice notice);
+
 #endregion
 
 #region EventArgs
@@ -312,6 +315,14 @@ public class SharedViewChangedEventArgs
     public SharedViewChangedEventArgs(string action, string id, SavedView view) { Action = action; Id = id; View = view; }
 }
 
+/// <summary><see cref="StpRecognizer.WhenNamingChanged"/>: the effective naming convention changed.</summary>
+public class NamingChangedEventArgs
+{
+    /// <summary>The convention in full, as the event carries it.</summary>
+    public NamingNotice Notice { get; }
+    public NamingChangedEventArgs(NamingNotice notice) { Notice = notice; }
+}
+
 #endregion
 
 public partial class StpRecognizer
@@ -464,6 +475,15 @@ public partial class StpRecognizer
     /// a delete. Wire event <c>SharedViewChanged</c>. Subscribed only while a handler is attached.
     /// </summary>
     public event SharedViewChangedDelegate OnSharedViewChanged;
+
+    /// <summary>
+    /// The effective naming convention changed (STP-1706): a publish, a word list refresh, or a plan's
+    /// layer arriving with a scenario. The notice is the full difference from the baseline, so a client
+    /// rebuilds from any one notice; do no work while its stamp is unchanged. A client gets the global
+    /// notice and its loaded plan's notice; once a plan-scoped one has arrived, prefer it. Wire event
+    /// <c>NamingChanged</c>. Subscribed only while a handler is attached.
+    /// </summary>
+    public event NamingChangedDelegate OnNamingChanged;
 
     #endregion
 
@@ -680,6 +700,13 @@ public partial class StpRecognizer
             handler => (action, id, view) => handler(new SharedViewChangedEventArgs(action, id, view)),
             h => OnSharedViewChanged += h,
             h => OnSharedViewChanged -= h);
+
+    /// <summary><see cref="OnNamingChanged"/> as a stream (wire event <c>NamingChanged</c>).</summary>
+    public IObservable<NamingChangedEventArgs> WhenNamingChanged =>
+        Observable.FromEvent<NamingChangedDelegate, NamingChangedEventArgs>(
+            handler => notice => handler(new NamingChangedEventArgs(notice)),
+            h => OnNamingChanged += h,
+            h => OnNamingChanged -= h);
 
     #endregion
 }

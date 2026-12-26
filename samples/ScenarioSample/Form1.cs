@@ -142,6 +142,9 @@ public partial class Form1 : Form
             // Saved views - see Form1.Views.cs
             SubscribeViewEvents();
 
+            // Unit naming - see Form1.Naming.cs
+            SubscribeNamingEvents();
+
             // Attempt to connect
             ShowStpMessage("---------------------------------");
             ShowStpMessage("Connecting...");
@@ -181,6 +184,9 @@ public partial class Form1 : Form
 
         // Saved view panel - see Form1.Views.cs
         ShowViewPanel();
+
+        // Unit naming button - see Form1.Naming.cs
+        AddNamingButton();
 
         // Offer to join ongoing session if there is one, or start new scenario otherwise
         if (await _stpRecognizer.HasActiveScenarioAsync())

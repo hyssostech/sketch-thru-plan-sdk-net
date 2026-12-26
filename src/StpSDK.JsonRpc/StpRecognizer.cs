@@ -215,6 +215,7 @@ public partial class StpRecognizer : IDisposable
         if (OnPlanViewModified != null) solvables.Add("PlanViewModified");
         if (OnPlanViewDeleted != null) solvables.Add("PlanViewDeleted");
         if (OnSharedViewChanged != null) solvables.Add("SharedViewChanged");
+        if (OnNamingChanged != null) solvables.Add("NamingChanged");
 
         return solvables;
     }
@@ -304,6 +305,7 @@ public partial class StpRecognizer : IDisposable
                 "PlanViewModified" => HandlePlanViewModified,
                 "PlanViewDeleted" => HandlePlanViewDeleted,
                 "SharedViewChanged" => HandleSharedViewChanged,
+                "NamingChanged" => HandleNamingChanged,
                 _ => null,
             };
             if (handler == null)
@@ -326,8 +328,10 @@ public partial class StpRecognizer : IDisposable
             // then renders back in the current culture. Read these payloads verbatim instead, so the
             // entry carries exactly what the engine sent (a comment that looks like a date included).
             // A saved view's filter is free-form JSON, and its written time a string: read them verbatim too.
+            // A naming notice is strings throughout (stamps, words, rows): verbatim as well.
             if (method == "TaskEventAdded" || method == "TaskEventModified"
-                || method == "PlanViewAdded" || method == "PlanViewModified" || method == "SharedViewChanged")
+                || method == "PlanViewAdded" || method == "PlanViewModified" || method == "SharedViewChanged"
+                || method == "NamingChanged")
                 p = ParseVerbatim(json)["params"];
 
             handler(p);
@@ -895,6 +899,18 @@ public partial class StpRecognizer : IDisposable
 
         // view is null for a delete.
         OnSharedViewChanged?.Invoke(action, id, ViewOf(p));
+    }
+
+    private void HandleNamingChanged(JToken p)
+    {
+        // params are the notice itself.
+        if (p is not JObject o || string.IsNullOrEmpty(o["stamp"]?.ToString()))
+        {
+            Dropped("params was not a naming notice or stamp was missing");
+            return;
+        }
+
+        OnNamingChanged?.Invoke(o.ToObject<NamingNotice>(new JsonSerializer { DateParseHandling = DateParseHandling.None }));
     }
 
     #endregion

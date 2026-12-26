@@ -9,8 +9,8 @@ plugins are folded in under the relevant versions.
 
 ### Summary
 
-**Saved views for STP 5.12.1 (STP-2048): the plan's named filters and the
-server's Shared library.**
+**STP 5.12.1 (STP-2048): saved views (the plan's named filters and the
+server's Shared library) and unit naming.**
 
 - New: `GetPlanViewsAsync`, `AddPlanViewAsync`, `UpdatePlanViewAsync` and
   `DeletePlanViewAsync`, with the `OnPlanViewAdded`, `OnPlanViewModified` and
@@ -20,7 +20,14 @@ server's Shared library.**
   `WhenSharedViewChanged`).
 - New types: `SavedView`, `SavedViewInput`, `PlanViewResult`,
   `SharedViewResult`, `SharedViewList`, `PlanViewStatus`, `SharedViewStatus`.
-- Samples: a Saved views panel in ScenarioSample.
+- New: `GetNamingAsync` and `PublishNamingAsync`, with the `OnNamingChanged`
+  event (and `WhenNamingChanged`).
+- New naming types: `NamingNotice`, `NamingLayerStamp`, `NamingIssue`,
+  `NamingRegistration`, `WordListDelta`, `NamingRowDelta`,
+  `NamingCustomization`, `WordListChange`, `NamingRowChange`,
+  `NamingLayerEffect`, `NamingPublishResult`, `NamingTarget`,
+  `NamingPublishStatus`.
+- Samples: a Saved views panel and a Naming toolbar button in ScenarioSample.
 
 ### Notes
 
@@ -40,10 +47,19 @@ exactly as the engine sent them.
 attached, as every other event is; a client that attaches none registers with
 the same event names as before.
 
-**Contract.** The shapes are those of the JavaScript SDK's views work, and the
-tests run against answers recorded from the engine's own code
-(`TestData/Views`). The vendored contract is still 0.9.11, so the coverage test
-does not check the view calls yet.
+**Naming publishes answer a status.** `PublishNamingAsync` returns a
+`NamingPublishResult` whose status is `applied`, `check_only`, `stale_base` or
+`refused`; the last two, which the engine reports as a failed call, are
+returned with their issues rather than thrown. A null layer is sent absent,
+which the contract reads as the empty layer. Naming notices are read without
+date conversion, and a `NamingChanged` without a stamp is dropped and reported
+through `OnStpMessage`.
+
+**Contract.** The vendored contract is 0.9.14, unchanged from the JavaScript
+SDK's 5.12.1 work (provisional: that contract is not final), so the coverage
+test checks the view and naming calls and events. The view tests run against
+answers recorded from the engine's own code (`TestData/Views`); the naming
+tests use the contract's examples until an engine recording is available.
 
 ## Version 0.6.1
 
