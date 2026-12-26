@@ -143,6 +143,30 @@ check(
 );
 
 console.log('');
+console.log('=== a lost version section (STP-2048) ===');
+
+check(
+  'a top heading renamed to the next version, dropping the previous one, must FAIL',
+  repo('lost-section', {
+    version: '0.7.0',
+    changelog: '## 0.7.0\n- new thing\n- the old release\'s thing',
+    notes: '## Version 0.7.0\n\n## Version 0.6.1',
+  }),
+  false,
+  ['no "## 0.6.1" heading']
+);
+
+check(
+  'a new heading added above the previous one must PASS',
+  repo('kept-section', {
+    version: '0.7.0',
+    changelog: '## 0.7.0\n- new thing\n\n## 0.6.1\n- the old release\'s thing',
+    notes: '## Version 0.7.0\n\n## Version 0.6.1',
+  }),
+  true
+);
+
+console.log('');
 console.log('=== the placeholder that made the drift invisible ===');
 
 check(

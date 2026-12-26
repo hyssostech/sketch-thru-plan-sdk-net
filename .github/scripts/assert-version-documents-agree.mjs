@@ -26,6 +26,11 @@
  *      or its release base (0.6.0-rc.1 -> 0.6.0 is accepted, which is how the
  *      0.5.0 notes were already written - one section covering the candidate
  *      and the release it is a candidate FOR).
+ *   4. No version section lost from CHANGELOG.md (STP-2048). Every version the
+ *      release notes have, from the top down to the oldest one CHANGELOG.md
+ *      lists, has its own CHANGELOG.md heading. Renaming the top heading to the
+ *      next version, instead of adding one above it, re-labels the previous
+ *      release's entries silently; checks 1-3 read only the top heading.
  *
  * WHAT IT DELIBERATELY DOES NOT ACCEPT
  *
@@ -142,6 +147,8 @@ const DOCS = [
 ];
 
 const found = [];
+// Every version heading of each document, top first (check 4).
+const allVersions = {};
 
 for (const doc of DOCS) {
   const full = join(root, doc.path);
@@ -150,6 +157,13 @@ for (const doc of DOCS) {
     continue;
   }
   const lines = readFileSync(full, 'utf8').split(/\r?\n/);
+
+  allVersions[doc.path] = [];
+  for (const line of lines) {
+    const h = TOP_HEADING.exec(line);
+    const v = h && doc.version.exec(h[1]);
+    if (v) allVersions[doc.path].push(v[1]);
+  }
 
   // The TOP heading, not the first heading that happens to parse as a version.
   // Reading the first PARSEABLE one is what let `## Unreleased` sit above
@@ -192,6 +206,27 @@ for (const doc of DOCS) {
       `${doc.path}:${topLine}: says ${top}, but the package version is ${version}.\n` +
         `        Accepted headings: ${accepted}.`
     );
+  }
+}
+
+/* ------------------------------------------- 4. no lost version section */
+
+{
+  const changelog = allVersions[DOCS[0].path];
+  const notes = allVersions[DOCS[1].path];
+  if (changelog && notes && changelog.length > 0) {
+    const oldest = notes.indexOf(changelog[changelog.length - 1]);
+    if (oldest >= 0) {
+      for (const v of notes.slice(0, oldest + 1)) {
+        if (!changelog.includes(v)) {
+          problems.push(
+            `${DOCS[0].path} has no "## ${v}" heading, but ${DOCS[1].path} has a\n` +
+              `        section for ${v}. Its entries now read as part of the version above them.\n` +
+              '        Add the new version as a new heading; do not rename the old one.'
+          );
+        }
+      }
+    }
   }
 }
 
