@@ -1,4 +1,4 @@
-# STP-2103: parity of the two public SDKs for STP 5.12.1 (plan, before code)
+# STP-2103: parity of the two public SDKs for STP 5.12.1 (plan)
 
 Bases: sdk-js `bb4d027`, sdk-net `6ac98c4`, as audited; main has not moved. Base tests: sdk-js 535 passed;
 sdk-net 756 passed, plus 14 live tests that fail without an engine.
@@ -12,11 +12,15 @@ returns its result, and any other refusal is thrown.
 **sdk-net:**
 - Validation rules 1.0.10 to 1.0.12, contract 0.9.11 to 0.9.14, using the existing update script at `bb4d027`. Rules
   change for PublishNaming and five view methods; the schema is identical.
-- `StpFilter`, `StpFilterPart`, `StpSavedFilter`, `StpFilterFile`, `StpStoredView`, the two exceptions, and a way
-  from `SavedView.Filter` to them.
-- The filter tables are **not copied by hand**: a script fetches sdk-js's `stpfiltertable.ts` and conformance
-  fixture at a pinned commit and writes an embedded resource with a sha256 pin. The logic is ported from the public
-  TypeScript only, and held to that fixture (73 filters, 91 files, 8 entries, 6 writes).
+- `StpFilter`, `StpFilterPart`, `StpSavedFilter`, `StpFilterFile`, the two exceptions and the small types they hold,
+  under sdk-js's names. No public class sdk-js lacks, and no `StpStoredView`: `SavedView` is already that object, and
+  gains `ToSavedFilter()`; `SavedViewInput.FromSavedFilter(view)` goes back.
+- The filter tables **and texts** are **not copied by hand**: a script fetches sdk-js's `stpfiltertable.ts`,
+  `stpfiltertexts.ts` and conformance fixture at a pinned commit and writes embedded resources with a sha256 pin, so
+  a re-pin brings new words with it. The logic is ported from the public TypeScript only, and held to that fixture
+  (73 filters, 91 files, 8 entries, 6 writes). The .NET reader reaches all four "JS only" texts: `notText` (an object
+  where text belongs), `notWhole` (a slot that is no whole number), `notTrueOrFalse` (a bad `blanks`, `subordinates`
+  or `includeRoot`), `noFilterNoParts` (an empty view made in code).
 
 ## 2. Pinning: which STP release serves what
 
@@ -58,6 +62,9 @@ at its first call, not at connect, because the `Register` answer carries no STP 
 | An unknown kind or operator, parsed directly and not from a file | Throws |
 | An extra key without a raised entry version | Drops it silently; rewriting the file loses it |
 
+Both READMEs say that the typed classes write only what that SDK version knows, so a key that must survive an older
+client comes with a raised entry version; and that apps must not compare the words of these messages.
+
 ## 3. Checks, each red first
 
 | # | Check | Expected value from |
@@ -66,8 +73,8 @@ at its first call, not at connect, because the `Register` answer carries no STP 
 | 2 | js: NamingChanged arrives, and is subscribed only while handled | the contract |
 | 3 | js: every contract name is exposed or on a reasoned list (today only SearchSymbol, as in sdk-net) | the contract |
 | 4 | net: the rules pin says 1.0.12 / 0.9.14, matching the vendored contract | sdk-js files at the pin |
-| 5 | net: every fixture row gives the recorded answer, skip reason and written JSON; tables match their pin | the shared fixture and table |
-| 6 | both: each SDK reads back what the other wrote, with the same result | the other SDK's recorded output |
+| 5 | net: every fixture row gives the recorded answer, skip reason and written JSON; tables and texts match their pin, and every text is used; the public types are sdk-js's | the shared fixture, table and texts |
+| 6 | both: each SDK reads back what the other wrote, with the same result; one row pins the drop of an unknown key; the READMEs say so | the other SDK's recorded output |
 | 7 | both: the release table lists every contract name once, with a source or UNKNOWN | the contract |
 | 8 | both, fake socket: each of the four outcomes in (a) | the contract's example text; the release table |
 | 9 | both: package version, README table and CHANGELOG agree | the package files |
@@ -88,5 +95,6 @@ Then both full suites, base against head by test name, and both packages built l
 1. Operator, contract fields: a first-serving release per method and event, and the engine's release in the `Register`
    answer? The second would let an SDK warn at connect, and cover events and fire-and-forget calls.
 2. Operator: are the README floors right, and is the release of any UNKNOWN name known?
-3. Filters owner: copy the silent drop of unknown keys? Ship the texts sdk-js calls placeholders?
-4. Filters owner: STP's own C# SDK has filter classes. May the public package use the same names in `StpSDK`?
+
+Answered by the Filters design owner (its calls, not operator rulings): copy the silent drop of unknown keys, with no
+format change; ship the placeholder texts, from one source; use the same type names in `StpSDK`.
