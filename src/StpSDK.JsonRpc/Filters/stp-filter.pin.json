@@ -1,0 +1,14 @@
+{
+  "repo": "hyssostech/sketch-thru-plan-sdk-js",
+  "ref": "bb4d02756b95ce85b0b69e2ac42215b51ca0480e",
+  "sources": {
+    "src/filters/stpfiltertable.ts": "fc8ee0966f43ff2d5b6d58c1055c6d921197b039473016badf9bbd63474434c9",
+    "src/filters/stpfiltertexts.ts": "d99e041359fe7debd9bc49f7f4de622af054ce1d098fb6e1e3d5049802706d4a",
+    "test/fixtures/stp-filter-conformance.json": "00b092231aa22a1fd2e9ff53e12b865719b0243119050d933b43296af3c9e7db"
+  },
+  "files": {
+    "stp-filter-table.json": "bbf52b13287c0adbce32fcf6626ec5bcfb5dced7c1b7a40590835b218108d2d7",
+    "stp-filter-texts.json": "0fb3f6cbafe4fbaf55c7e62eeb3634310b569c2b174e2d4d0c0a1970147e5089",
+    "stp-filter-conformance.json": "00b092231aa22a1fd2e9ff53e12b865719b0243119050d933b43296af3c9e7db"
+  }
+}

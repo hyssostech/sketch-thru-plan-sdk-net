@@ -8,7 +8,8 @@ namespace StpSDK;
 /// A saved view of This plan or of the Shared library, as STP holds it (STP-1821; contract schema
 /// <c>SavedView</c>). <see cref="StpRecognizer.GetPlanViewsAsync"/> and
 /// <see cref="StpRecognizer.ListSharedViewsAsync"/> list them; the write results and the view events
-/// carry them. To send one back, use <see cref="SavedViewInput.From"/>.
+/// carry them. <see cref="ToSavedFilter"/> gives the view to read and change. To send one back, use
+/// <see cref="SavedViewInput.From"/>, or <see cref="SavedViewInput.FromSavedFilter"/> after a change.
 /// </summary>
 public class SavedView
 {
@@ -39,6 +40,13 @@ public class SavedView
     /// <summary>When this version was written, as STP sent it (not reformatted).</summary>
     [JsonProperty("written")]
     public string Written { get; set; }
+
+    /// <summary>
+    /// The view to read, change and send back, under the id and name of this record. Null when this SDK
+    /// cannot read it: damaged, or written by a newer STP.
+    /// </summary>
+    public StpSavedFilter ToSavedFilter() =>
+        StpFilterFile.ReadEntry(Filter?.ToString(Formatting.None), Id, Name);
 }
 
 /// <summary>
@@ -62,6 +70,14 @@ public class SavedViewInput
     /// <summary>The input that sends <paramref name="view"/> back as it was read.</summary>
     public static SavedViewInput From(SavedView view) =>
         view == null ? null : new SavedViewInput { Id = view.Id, Name = view.Name, Filter = view.Filter };
+
+    /// <summary>
+    /// The input that sends <paramref name="view"/>. It holds only what this SDK version knows: to send a
+    /// view back untouched, use <see cref="From"/>.
+    /// </summary>
+    /// <exception cref="StpFilterException">The view cannot be saved: see <see cref="StpSavedFilter.Problem"/>.</exception>
+    public static SavedViewInput FromSavedFilter(StpSavedFilter view) =>
+        view == null ? null : new SavedViewInput { Id = view.Id, Name = view.Name, Filter = StpFilterFile.EntryOf(view) };
 }
 
 /// <summary>The <see cref="PlanViewResult.Status"/> values of the contract. A later engine may send others.</summary>

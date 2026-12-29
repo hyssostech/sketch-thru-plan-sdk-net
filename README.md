@@ -86,6 +86,27 @@ no public release note says. The full table is
 [sketch-thru-plan-releases.json](src/StpSDK.JsonRpc/Releases/sketch-thru-plan-releases.json), the same one the
 JavaScript SDK uses.
 
+### Saved views and filters
+
+STP 5.12.1 and later serve plan views and shared views. `StpFilter`, `StpSavedFilter` and `StpFilterFile` read, check
+and write the filters in them and need no engine. The JavaScript SDK has the same classes, and a filter file written
+by one SDK reads the same in the other.
+
+```csharp
+SavedView stored = (await stp.GetPlanViewsAsync())[0];
+StpSavedFilter view = stored.ToSavedFilter();      // null when this version cannot read it
+if (view != null)
+    await stp.UpdatePlanViewAsync(SavedViewInput.FromSavedFilter(view.With(view.Id, "Friendly units")), stored.Stamp);
+```
+
+* When a newer STP wrote a filter this version cannot read, `StpFilterFile.Read` skips that filter and gives the reason
+  in `Skipped`.
+* The typed classes write only what that SDK version knows. A key that a newer STP added to a filter is read past and
+  is not written back. A key that must survive an older client comes with a raised entry version: an older SDK then
+  skips that filter instead of changing it.
+* Skip reasons and validation errors are texts for people. They may be reworded, so do not compare these texts in code.
+* `SavedViewInput.From(stored)` sends a view back exactly as STP sent it, with every key.
+
 ## Getting started
 
 The [quickstart](quickstart) folder contains a simple introductory example that illustrates the use of the SDK to in the context of STP's foundational capabilities

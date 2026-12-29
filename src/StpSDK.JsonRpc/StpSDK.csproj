@@ -112,6 +112,14 @@
     <EmbeddedResource Include="Releases\sketch-thru-plan-releases.json" LogicalName="StpSDK.Releases.sketch-thru-plan-releases.json" />
   </ItemGroup>
 
+  <!-- STP-2103. The attributes and slots a filter can test, and the sentences the filter classes
+       give, both generated from hyssostech/sketch-thru-plan-sdk-js src/filters/
+       (scripts/update-filter-tables.mjs). The pin beside them is for the tests. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Filters\stp-filter-table.json" LogicalName="StpSDK.Filters.stp-filter-table.json" />
+    <EmbeddedResource Include="Filters\stp-filter-texts.json" LogicalName="StpSDK.Filters.stp-filter-texts.json" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="StpSDK.Tests" />
   </ItemGroup>

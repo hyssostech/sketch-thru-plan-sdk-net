@@ -45,6 +45,9 @@
     <Content Include="..\..\src\StpSDK.JsonRpc\Releases\sketch-thru-plan-releases.pin.json"
              Link="TestData\Releases\sketch-thru-plan-releases.pin.json"
              CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\src\StpSDK.JsonRpc\Filters\stp-filter.pin.json"
+             Link="TestData\Filters\stp-filter.pin.json"
+             CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\README.md;..\..\CHANGELOG.md"
              Link="TestData\Releases\%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest" />

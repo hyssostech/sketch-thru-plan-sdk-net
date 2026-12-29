@@ -27,6 +27,11 @@ server's Shared library) and unit naming.**
   `NamingCustomization`, `WordListChange`, `NamingRowChange`,
   `NamingLayerEffect`, `NamingPublishResult`, `NamingTarget`,
   `NamingPublishStatus`.
+- New: filters in the client (STP-2103): `StpFilter`, `StpFilterPart`,
+  `StpSavedFilter` and `StpFilterFile` read, check and write STP's filters and
+  need no engine. They match the JavaScript SDK's classes.
+- New: `SavedView.ToSavedFilter()` and `SavedViewInput.FromSavedFilter(view)`
+  (STP-2103).
 - New: `StpMethodNotServedException` (STP-2103), thrown when the connected STP
   does not serve the method that was called. It carries `Method`,
   `FirstRelease` and `EngineReason`.
@@ -49,9 +54,16 @@ message. A call the engine refuses (for example one with no `baseStamp`)
 throws `StpException` with the engine's text.
 
 **The filter is raw.** `SavedView.Filter` is a `JObject`, sent and returned
-as is; the SDK does not model it. View payloads are read without date
-conversion, so `Written` and any date-like string inside a filter arrive
-exactly as the engine sent them.
+as is. View payloads are read without date conversion, so `Written` and any
+date-like string inside a filter arrive exactly as the engine sent them.
+`SavedView.ToSavedFilter()` gives the same filter typed. The typed classes write
+only what that SDK version knows, so a key a newer STP added is not written back;
+`SavedViewInput.From(view)` keeps every key.
+
+**A filter from a newer STP.** `StpFilterFile.Read` skips a filter this version
+cannot read and gives the reason in `Skipped`; `ToSavedFilter()` returns null for
+it. `StpFilter.Parse` throws `StpFilterException`. The reasons are texts for
+people and may be reworded: do not compare them in code.
 
 **Subscriptions.** Each view event is subscribed only while a handler is
 attached, as every other event is; a client that attaches none registers with
