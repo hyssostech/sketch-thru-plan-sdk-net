@@ -2,9 +2,9 @@
   "repo": "hyssostech/sketch-thru-plan-sdk-js",
   "path": "json-api/sketch-thru-plan-validations.json",
   "schemaPath": "json-api/sketch-thru-plan-validations.schema.json",
-  "ref": "b7a490d00195fb2c8ed4a29e965938a62f94a8e4",
-  "version": "1.0.10",
-  "contractVersion": "0.9.11",
-  "sha256": "6942b4b21c2f480b2b6427f71b4b5c8410c1a435229638ac9ee3bb11699d102e",
+  "ref": "bb4d02756b95ce85b0b69e2ac42215b51ca0480e",
+  "version": "1.0.12",
+  "contractVersion": "0.9.14",
+  "sha256": "04972c0a524cd7943698b7250774880b5c1f21e272693e710e1a32c63a5d1f32",
   "schemaSha256": "ccd25aed5ce42e0f4e27b43291131d90bec141fb4635b752f4faade5469ce45a"
 }

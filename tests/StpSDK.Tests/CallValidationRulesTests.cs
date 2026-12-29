@@ -44,6 +44,16 @@ public class CallValidationRulesTests
         Assert.That(Rules.ContractVersion, Is.EqualTo(pin.ContractVersion));
     }
 
+    /// <summary>STP-2103: the rules and the vendored contract are the versions sdk-js pairs.</summary>
+    [Test]
+    public void TheEmbeddedRules_AreForTheVendoredContract()
+    {
+        var contract = JObject.Parse(File.ReadAllText(Path.Combine(TestContext.CurrentContext.TestDirectory, "TestData", "Contract", "sketch-thru-plan-api.json")));
+        Assert.That((Rules.Version, Rules.ContractVersion), Is.EqualTo(("1.0.12", (string)contract["info"]!["version"]!)));
+        var methods = contract["methods"]!.Select(m => (string)m["name"]!).ToHashSet();
+        Assert.That(Rules.Methods.Where(m => !methods.Contains(m)), Is.Empty, "the rules name a method the contract lacks");
+    }
+
     [Test]
     public void TheEmbeddedRuleFile_IsAVerbatimCopy()
     {
