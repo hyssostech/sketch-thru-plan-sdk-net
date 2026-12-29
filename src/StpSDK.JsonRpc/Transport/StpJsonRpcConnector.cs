@@ -254,7 +254,8 @@ public class StpJsonRpcConnector : IStpExtendedConnector
     /// </summary>
     internal async Task<string> SendAndAwaitAsync(string envelope, int cookie, int clientTimeoutMs, Action<string> transmit, CancellationToken ct)
     {
-        var tcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        // The envelope travels as the task's state, so a refusal can name the method that was called
+        var tcs = new TaskCompletionSource<string>(envelope, TaskCreationOptions.RunContinuationsAsynchronously);
         _pendingRequests[cookie] = tcs;
 
         transmit(envelope);
@@ -271,11 +272,42 @@ public class StpJsonRpcConnector : IStpExtendedConnector
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new TimeoutException($"Request timed out after {clientTimeoutMs}ms");
+            throw new TimeoutException(TimeoutMessage(clientTimeoutMs, MethodOf(envelope)));
         }
         finally
         {
             _pendingRequests.TryRemove(cookie, out _);
+        }
+    }
+
+    /// <summary>
+    /// Text for a request STP never answered: an older STP may ignore a method it does not know, so name
+    /// the method, and the release that first serves it when that is documented (STP-2103).
+    /// </summary>
+    private static string TimeoutMessage(int clientTimeoutMs, string method)
+    {
+        string text = $"Request timed out after {clientTimeoutMs}ms";
+        if (method == null) return text;
+        string release = StpReleases.FirstServing(method);
+        text += $": STP did not answer {method}.";
+        return release == null ? text : $"{text} STP {release} is the first release that serves it.";
+    }
+
+    /// <summary>
+    /// The method inside a <c>Request</c> envelope, or null. Read only when a request fails: an object-set
+    /// load can be large, and there is no need to parse it on every call.
+    /// </summary>
+    private static string MethodOf(string envelope)
+    {
+        if (envelope == null) return null;
+        try
+        {
+            string request = (string)ParseVerbatim(envelope)["params"]?["jsonRequest"];
+            return request == null ? null : (string)ParseVerbatim(request)["method"];
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException)
+        {
+            return null;
         }
     }
 
@@ -302,14 +334,43 @@ public class StpJsonRpcConnector : IStpExtendedConnector
     /// The exception a success=false answer raises: <see cref="StpException"/>, its message as
     /// always, with the result it carried kept under <see cref="RefusalResultKey"/> in Data, so a call
     /// whose refusals are themselves results (PublishNaming's stale_base and refused, STP-1706) can
-    /// return them instead of raising.
+    /// return them instead of raising. When STP does not serve <paramref name="method"/> at all, it is a
+    /// <see cref="StpMethodNotServedException"/> that names the method and the first release that does (STP-2103).
     /// </summary>
-    internal static StpException Refusal(JToken result)
+    internal static StpException Refusal(JToken result, string method = null)
     {
-        var ex = new StpException(RefusalMessage(result), null);
+        var ex = NotServed(result, method) ?? new StpException(RefusalMessage(result), null);
         if (result != null && result.Type != JTokenType.Null)
             ex.Data[RefusalResultKey] = result.ToString(Formatting.None);
         return ex;
+    }
+
+    /// <summary>
+    /// The not-served exception when the answer says, or suggests, that STP does not know the method: its "No
+    /// handler for method" text for that method, or no reason at all. Null for any other refusal, which keeps
+    /// STP's own text.
+    /// </summary>
+    private static StpMethodNotServedException NotServed(JToken result, string method)
+    {
+        if (method == null) return null;
+        string text = (result == null || result.Type == JTokenType.Null) ? "" : result.ToString().Trim();
+        string release = StpReleases.FirstServing(method);
+
+        if (text.Length == 0)
+        {
+            // Every STP serves Register, so a bare refusal of it means something else
+            if (method == "Register") return null;
+            string serves = release == null
+                ? "The first STP release that serves it is not documented."
+                : $"STP {release} is the first release that serves it.";
+            return new StpMethodNotServedException($"{RefusalMessage(result)} The method is {method}; {serves}", method, null);
+        }
+
+        if (!text.StartsWith($"No handler for method '{method}'", StringComparison.Ordinal)) return null;
+        string does = release == null
+            ? "The first STP release that does is not documented."
+            : $"STP {release} is the first release that does.";
+        return new StpMethodNotServedException($"This STP does not serve {method}. {does} STP said: {text}", method, text);
     }
 
     internal const string RefusalResultKey = "StpSDK.RefusalResult";
@@ -329,7 +390,7 @@ public class StpJsonRpcConnector : IStpExtendedConnector
                     if (responseParams.Success)
                         tcs.TrySetResult(responseParams.Result?.ToString());
                     else
-                        tcs.TrySetException(Refusal(responseParams.Result));
+                        tcs.TrySetException(Refusal(responseParams.Result, MethodOf(tcs.Task.AsyncState as string)));
                 }
             }
             else

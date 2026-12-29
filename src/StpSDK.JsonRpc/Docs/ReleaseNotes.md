@@ -27,6 +27,16 @@ server's Shared library) and unit naming.**
   `NamingCustomization`, `WordListChange`, `NamingRowChange`,
   `NamingLayerEffect`, `NamingPublishResult`, `NamingTarget`,
   `NamingPublishStatus`.
+- New: `StpMethodNotServedException` (STP-2103), thrown when the connected STP
+  does not serve the method that was called. It carries `Method`,
+  `FirstRelease` and `EngineReason`.
+- New: `StpReleases.FirstServing(name)` (STP-2103), the first STP release that
+  serves a contract method or event.
+- Changed: a request STP never answers times out with a message that names the
+  method (STP-2103).
+- Changed: the call-validation rules are 1.0.12, for contract 0.9.14
+  (STP-2103); they were 1.0.10, for 0.9.11. The view and naming writes now
+  have rules.
 - Samples: a Saved views panel and a Naming toolbar button in ScenarioSample.
 
 ### Notes
@@ -60,6 +70,25 @@ SDK's 5.12.1 work (provisional: that contract is not final), so the coverage
 test checks the view and naming calls and events. The view tests run against
 answers recorded from the engine's own code (`TestData/Views`); the naming
 tests use the contract's examples until an engine recording is available.
+
+**Calling an older STP (STP-2103).** This version works with STP 5.6.0 and
+later; its newest surface needs STP 5.12.1. An older STP refuses a method it
+does not know, and says "No handler for method" or gives no reason. Both now
+throw `StpMethodNotServedException`, whose message names the method and the
+first release that serves it, or says that the release is not documented. It
+derives from `StpException`, so existing handlers still catch it, and any other
+refusal keeps STP's own text. The object-set loads with a timeout still throw
+`StpObjectSetLoadException`; there it is the inner exception. An event is not
+refused: an older STP just never sends it. The README gives the call to make
+first. A method that sends without waiting for an answer cannot report that an
+older STP ignored it.
+
+**Release table (STP-2103).** `StpReleases` reads
+`Releases/sketch-thru-plan-releases.json`, a verbatim copy of
+`json-api/sketch-thru-plan-releases.json` in the JavaScript SDK repository,
+pinned like the validation rules (`scripts/update-release-table.mjs` re-pins
+it). Its releases come from the two SDKs' public change logs; every other name
+is listed as unknown.
 
 ## Version 0.6.1
 
@@ -190,7 +219,7 @@ evaluates it in `StpCallValidations`:
   events), `Other` (the engine did something else, such as `TaskModified`
   instead of `TaskAdded`), `Unknown` (nothing came back within the wait) or
   `Unverifiable` (no event is promised, or a filed engine issue holds the events
-  back - none does in rule file 1.0.10, the version pinned here, for contract
+  back - none does in rule file 1.0.10, the version pinned then, for contract
   0.9.11).
 
 The evaluator is independent of `StpRecognizer`. Its parity cases

@@ -44,6 +44,48 @@ types such as `SymbolIdCode`, `MilTypes`, `StpTaskFactory` or `StpOaaConnector`,
 they are not present here - stay on `0.3.9-preview`, which remains published and
 listed on nuget.org.
 
+### Which STP releases a version works with
+
+| SDK version | Contract version | Newest STP surface | STP floor |
+|---|---|---|---|
+| 0.7.0 | 0.9.14 | 5.12.1 | 5.6.0 |
+| 0.6.0 | not recorded | before 5.12 | 5.6.0 |
+
+A version works with every STP release from its floor up, but an older STP does not serve the methods and events that
+are newer than it. An app that stays on an older SDK version is not affected by a newer one. See
+[Calling an older STP](#calling-an-older-stp).
+
+### Calling an older STP
+
+A method that the connected STP does not serve throws `StpMethodNotServedException`:
+
+```csharp
+try
+{
+    var naming = await stp.GetNamingAsync();
+}
+catch (StpMethodNotServedException e)
+{
+    // "This STP does not serve GetNaming. STP 5.12.1 is the first release that does. ..."
+    Console.WriteLine($"{e.Method} {e.FirstRelease} {e.EngineReason}");
+}
+```
+
+* When STP refuses without a reason, the exception has the same type, and its message gives this as the likely cause.
+* Any other refusal is an `StpException` with STP's own text. `StpMethodNotServedException` derives from it.
+* The object-set loads with a timeout throw `StpObjectSetLoadException` for every refusal. There, the
+  `StpMethodNotServedException` is the `InnerException`.
+* A request STP never answers times out with a `TimeoutException`, and the message names the method.
+* An event is not refused: an older STP just never sends it. Before relying on `OnNamingChanged`, call
+  `GetNamingAsync`; before the plan view events, `GetPlanViewsAsync`; before `OnSharedViewChanged`,
+  `ListSharedViewsAsync`.
+* A method that sends without waiting for an answer cannot report that an older STP ignored it.
+
+`StpReleases.FirstServing("NamingChanged")` returns the first STP release that serves a method or event, or null when
+no public release note says. The full table is
+[sketch-thru-plan-releases.json](src/StpSDK.JsonRpc/Releases/sketch-thru-plan-releases.json), the same one the
+JavaScript SDK uses.
+
 ## Getting started
 
 The [quickstart](quickstart) folder contains a simple introductory example that illustrates the use of the SDK to in the context of STP's foundational capabilities

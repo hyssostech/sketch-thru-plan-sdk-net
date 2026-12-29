@@ -40,6 +40,14 @@
     <Content Include="..\..\docs\articles\contract-name-mapping.md"
              Link="TestData\Contract\contract-name-mapping.md"
              CopyToOutputDirectory="PreserveNewest" />
+    <!-- STP-2103. Where the embedded release table came from, and the documents that say which STP
+         releases this version works with. -->
+    <Content Include="..\..\src\StpSDK.JsonRpc\Releases\sketch-thru-plan-releases.pin.json"
+             Link="TestData\Releases\sketch-thru-plan-releases.pin.json"
+             CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\README.md;..\..\CHANGELOG.md"
+             Link="TestData\Releases\%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

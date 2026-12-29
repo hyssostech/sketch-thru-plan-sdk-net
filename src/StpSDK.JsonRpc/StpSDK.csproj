@@ -105,6 +105,13 @@
     <EmbeddedResource Include="Validation\sketch-thru-plan-validations.pin.json" LogicalName="StpSDK.Validation.sketch-thru-plan-validations.pin.json" />
   </ItemGroup>
 
+  <!-- STP-2103. The first STP release that serves each contract method and event, a verbatim
+       copy pinned from hyssostech/sketch-thru-plan-sdk-js json-api/
+       (scripts/update-release-table.mjs). StpReleases reads it; the pin is for the tests. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Releases\sketch-thru-plan-releases.json" LogicalName="StpSDK.Releases.sketch-thru-plan-releases.json" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="StpSDK.Tests" />
   </ItemGroup>
