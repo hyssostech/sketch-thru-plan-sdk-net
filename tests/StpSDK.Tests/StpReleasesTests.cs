@@ -93,7 +93,7 @@ public class StpReleasesTests
         typeof(StpReleases).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
 
     [Test]
-    public void TheReadme_NamesThisVersion_ItsContract_TheNewestStpSurface_AndTheStpFloor()
+    public void TheReadme_NamesThisVersion_ItsContract_TheNewestStpSurface_TheStpFloor_AndTheBranch()
     {
         string readme = TestData("Releases", "README.md");
         string[] lines = readme.Replace("\r\n", "\n").Split('\n');
@@ -101,7 +101,10 @@ public class StpReleasesTests
         string[] newest = header < 0 ? Array.Empty<string>() : lines[header + 2].Trim('|').Split('|').Select(c => c.Trim()).ToArray();
         string floor = Regex.Match(readme, @"\(STP\) Engine \(v([\d.]+)\+\)").Groups[1].Value;
 
-        Assert.That(newest, Is.EqualTo(new[] { PackageVersion, (string)Contract["info"]!["version"]!, (string)Rows[0]["release"]!, floor }));
+        string release = (string)Rows[0]["release"]!;
+        string branch = $"`release/{string.Join('.', release.Split('.').Take(2))}`";
+
+        Assert.That(newest, Is.EqualTo(new[] { PackageVersion, (string)Contract["info"]!["version"]!, release, floor, branch }));
     }
 
     [Test]

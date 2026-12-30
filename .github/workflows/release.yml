@@ -437,6 +437,12 @@ jobs:
             echo "no stale draft for ${TAG}"
           fi
 
+      - name: Write the release body
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          node .github/scripts/release-notes.mjs "$VERSION" staging/ci-summary.md >release-body.md
+
       - name: Create the GitHub Release as a draft
         if: steps.mode.outputs.is_release == 'true'
         env:
@@ -453,7 +459,7 @@ jobs:
           gh release create "$TAG" \
             --draft \
             --title "HyssosTech.Sdk.STP ${{ needs.build.outputs.version }}" \
-            --notes-file staging/ci-summary.md \
+            --notes-file release-body.md \
             $prerelease_arg \
             staging/*
 
@@ -474,14 +480,27 @@ jobs:
           echo "draft carries exactly the staged set:"
           echo "$actual"
 
+      # STP-2118. A fix on an older line (0.7.1 after 0.8.0) must not become the
+      # repository's "Latest release". GitHub decides that when the draft is
+      # published, so the flag belongs here. NuGet orders versions by itself.
       - name: Promote the draft to a published release
         if: steps.mode.outputs.is_release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.mode.outputs.tag }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
           set -euo pipefail
-          gh release edit "$TAG" --draft=false
+          LATEST_ARGS=""
+          case "$VERSION" in
+            *-*) ;; # a prerelease is never "Latest"
+            *)
+              curl -fsS https://api.nuget.org/v3-flatcontainer/hyssostech.sdk.stp/index.json >"$RUNNER_TEMP/published.json"
+              NEWEST="$(node .github/scripts/is-newest-stable.mjs "$VERSION" "$RUNNER_TEMP/published.json")"
+              if [ "$NEWEST" != "true" ]; then LATEST_ARGS="--latest=false"; fi ;;
+          esac
+          # shellcheck disable=SC2086 # empty must expand to no argument at all
+          gh release edit "$TAG" --draft=false $LATEST_ARGS
           gh release view "$TAG" --json tagName,isDraft,isPrerelease,assets \
             --jq '"published: \(.tagName) draft=\(.isDraft) prerelease=\(.isPrerelease) assets=\(.assets|length)"'
 

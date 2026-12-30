@@ -51,5 +51,3 @@ CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
-**c. DocFX**
-API reference documentation is generated with DocFX (https://github.com/dotnet/docfx), a build-time tool licensed under the MIT License. DocFX is not redistributed as part of the SDK package.

@@ -34,7 +34,7 @@ on:
     # evidence the moment the repo goes quiet: no commits does not mean no
     # newly-published query packs or newly-disclosed defect patterns. Monday
     # 05:37 UTC - no other workflow in this repo declares a schedule trigger
-    # (build-test.yml, docs.yml and publish.yml have none), and the
+    # (build-test.yml and publish.yml have none), and the
     # off-the-hour minute avoids the top-of-hour scheduling crush GitHub
     # documents for schedule events.
     - cron: '37 5 * * 1'

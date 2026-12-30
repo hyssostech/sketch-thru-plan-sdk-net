@@ -53,12 +53,7 @@ It is linked rather than reproduced because it is not part of this package.
 
 ## API & Reference Documentation
 
-API reference documentation is generated with [DocFX](https://github.com/dotnet/docfx) from the SDK source and published to GitHub Pages.
-
-Build and preview locally from the repository root:
-```
-dotnet tool update -g docfx
-docfx docs/docfx.json --serve
-```
+The API reference and the guides are on the [STP SDK documentation site](https://hyssostech.github.io/stp-docs/),
+together with those of the JavaScript SDK. They are built in [stp-docs](https://github.com/hyssostech/stp-docs).
 
 [MIL-STD-2525D Joint Military Symbology](https://www.jcs.mil/Portals/36/Documents/Doctrine/Other_Pubs/ms_2525d.pdf)
