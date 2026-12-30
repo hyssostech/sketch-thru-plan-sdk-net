@@ -39,12 +39,14 @@ server's Shared library), unit naming, and the plan's phases (STP-2100).**
   never matched the default session. Existing .NET clients that name no session
   move into it. To stay apart, name a session.
 - Fixed (STP-2117): after a lost connection the SDK registers again, with the
-  same name, options and subscriptions and the session STP first answered with,
-  so events keep arriving. A refused or failed registration is reported through
-  `OnConnectionError`. The SDK now reconnects on a lost socket only, as the
-  JavaScript SDK does: a connection that is only quiet is no longer dropped and
-  reopened after 30 seconds. An `OnConnectionError` handler that blocks, such
-  as a modal message box, no longer stops the reconnect.
+  same name, options and subscriptions, so events keep arriving. It names the
+  session you named, or none: a client that named none follows the default
+  session STP has at that moment, which may not be the one it was in, and the
+  app is not told that its session changed. A refused or failed registration is
+  reported through `OnConnectionError`. The SDK now reconnects on a lost socket
+  only, as the JavaScript SDK does: a connection that is only quiet is no
+  longer dropped and reopened after 30 seconds. An `OnConnectionError` handler
+  that blocks, such as a modal message box, no longer stops the reconnect.
 - New: filters in the client (STP-2103): `StpFilter`, `StpFilterPart`,
   `StpSavedFilter` and `StpFilterFile` read, check and write STP's filters and
   need no engine. They match the JavaScript SDK's classes.

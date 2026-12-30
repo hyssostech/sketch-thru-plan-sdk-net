@@ -19,9 +19,10 @@ namespace StpSDK.Tests;
 /// </summary>
 /// <remarks>
 /// The reference for the client's side is the JavaScript SDK (<c>stpconnector.ts</c>): no
-/// <c>sessionId</c> when none is named, and after a reconnect the same registration again, with the
-/// session STP answered the first time. Which session STP picks, and what it routes after a second
-/// <c>Register</c>, only a running STP shows.
+/// <c>sessionId</c> when none is named, and after a reconnect the registration again. It differs in
+/// one point, by ruling: the reconnect names the session the caller named, or none, where the
+/// JavaScript SDK sends the session STP answered. Which session STP picks, and what it routes after
+/// a second <c>Register</c>, only a running STP shows.
 /// </remarks>
 [TestFixture]
 public class SessionAndReconnectTests
@@ -31,6 +32,9 @@ public class SessionAndReconnectTests
 
     /// <summary>Contract, Register, captured example: a named session comes back as sent.</summary>
     private const string NamedSession = "CAP1010215043";
+
+    /// <summary>Not an STP id: the default session of an STP that came back with a different one.</summary>
+    private const string NewDefaultSession = "test-new-default";
 
     /// <summary>Not an STP text: stands where the contract puts the error message.</summary>
     private const string RefusalText = "test refusal";
@@ -112,14 +116,36 @@ public class SessionAndReconnectTests
         await _stp.DropAsync(abort);
         JObject second = _stp.NextRegister();
 
-        // As the JavaScript SDK: the same registration, naming the session STP answered.
-        var expected = (JObject)first.DeepClone();
-        expected["sessionId"] = session ?? DefaultSession;
-        Assert.That(JToken.DeepEquals(second, expected), Is.True, $"first: {first}\nsecond: {second}");
+        // The same registration: the named session again, or still none.
+        Assert.That(JToken.DeepEquals(second, first), Is.True, $"first: {first}\nsecond: {second}");
 
         // Contract x-stpEvents: InkProcessed travels with no params.
         await _stp.SendAsync("{\"method\":\"InkProcessed\"}");
         Assert.That(await inkProcessed.WaitAsync(Wait), Is.True, "no event after the reconnect");
+    }
+
+    /// <summary>
+    /// STP's default session is another one when it comes back (a re-created container has another
+    /// machine id). A client that named no session follows it; a named one stays where it was.
+    /// </summary>
+    [TestCase(null, NewDefaultSession)]
+    [TestCase(NamedSession, NamedSession)]
+    public async Task DefaultChangedAcrossReconnect_EndsInTheRightSession(string? session, string expected)
+    {
+        await ConnectAndRegister(session);
+        _stp.NextRegister();
+        _stp.NextAnswer();
+
+        _stp.DefaultSession = NewDefaultSession;
+        await _stp.DropAsync(abort: true);
+        JObject second = _stp.NextRegister();
+        Assert.That(_stp.NextAnswer(), Is.EqualTo(expected), second.ToString());
+
+        // A later change of subscriptions stays with the same choice.
+        _recognizer.OnInkProcessed += () => { };
+        await _recognizer.RefreshSubscriptionsAsync();
+        JObject refreshed = _stp.NextRegister();
+        Assert.That((string?)refreshed["sessionId"], Is.EqualTo(session), refreshed.ToString());
     }
 
     /// <summary>
@@ -190,9 +216,7 @@ public class SessionAndReconnectTests
             JObject? second = _stp.TryNextRegister(TimeSpan.FromSeconds(75));
             Assert.That(raised.IsSet, Is.True, "the refused attempt was not reported");
             Assert.That(second, Is.Not.Null, $"no Register after the server came back; connections: {_stp.Connections}");
-            var expected = (JObject)first.DeepClone();
-            expected["sessionId"] = DefaultSession;
-            Assert.That(JToken.DeepEquals(second, expected), Is.True, $"first: {first}\nsecond: {second}");
+            Assert.That(JToken.DeepEquals(second, first), Is.True, $"first: {first}\nsecond: {second}");
         }
         finally
         {
@@ -228,6 +252,7 @@ public class SessionAndReconnectTests
         private TcpListener _listener = new(IPAddress.Loopback, 0);
         private int _port;
         private readonly BlockingCollection<JObject> _registers = new();
+        private readonly BlockingCollection<string> _answers = new();
         private volatile WebSocket? _socket;
         private volatile TcpClient? _tcp;
         private int _connections;
@@ -235,6 +260,11 @@ public class SessionAndReconnectTests
         public string Url { get; }
         public int Connections => _connections;
         public bool RefuseRegister { get; set; }
+        public string DefaultSession { get; set; } = SessionAndReconnectTests.DefaultSession;
+
+        /// <summary>The session the server put the next registration in.</summary>
+        public string NextAnswer() =>
+            _answers.TryTake(out var answer, Wait) ? answer : throw new AssertionException("no answer was sent");
 
         // A plain TCP listener, so that a test can cut the connection under the WebSocket
         public LoopbackStp()
@@ -343,6 +373,7 @@ public class SessionAndReconnectTests
             if ((string?)request["method"] != "Register") return;
 
             var register = (JObject)request["params"]!;
+            string session = (string?)register["sessionId"] ?? DefaultSession;
             var response = new JObject
             {
                 ["method"] = "RequestResponse",
@@ -350,10 +381,11 @@ public class SessionAndReconnectTests
                 {
                     ["cookie"] = envelope["params"]!["cookie"],
                     ["success"] = !RefuseRegister,
-                    ["result"] = RefuseRegister ? RefusalText : (string?)register["sessionId"] ?? DefaultSession
+                    ["result"] = RefuseRegister ? RefusalText : session
                 }
             };
             _registers.Add(register);
+            if (!RefuseRegister) _answers.Add(session);
             await SendAsync(response.ToString(Newtonsoft.Json.Formatting.None));
         }
 

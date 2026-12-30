@@ -25,7 +25,8 @@ public class StpJsonRpcConnector : IStpExtendedConnector
     private readonly ActionBlock<(string Message, bool Disabled, StpCommunicationException Error)> _lostReports;
     private string _serviceName;
     private string _machineId;
-    private string _sessionId;
+    // The session the caller named, null for none; not the one STP answered
+    private string _namedSession;
     // What a reconnect registers again with, besides the three above; _solvables is null until a
     // Register has been sent, and again after Disconnect().
     private List<string> _solvables;
@@ -140,27 +141,26 @@ public class StpJsonRpcConnector : IStpExtendedConnector
         _serviceName = serviceName;
         _machineId = machineId ?? GetDefaultMachineId();
         // No session named: send none, and STP picks its default, as with the JavaScript SDK
-        _sessionId = string.IsNullOrEmpty(sessionId) ? null : sessionId;
+        _namedSession = string.IsNullOrEmpty(sessionId) ? null : sessionId;
         _solvables = solvables == null ? null : new List<string>(solvables);
         _user = user;
 
         int cookie = Interlocked.Increment(ref _nextCookie);
         string result = await SendRequestAsync(
-            BuildRegisterMessage(serviceName, solvables, _machineId, _sessionId, user),
+            BuildRegisterMessage(serviceName, solvables, _machineId, _namedSession, user),
             cookie,
             30000,
             ct).ConfigureAwait(false);
 
         // STP returns the session id it actually used (it may assign/normalize a default),
         // mirroring the JS SDK which treats the Register response as authoritative.
-        if (!string.IsNullOrEmpty(result))
-            _sessionId = result;
-        return _sessionId;
+        return string.IsNullOrEmpty(result) ? _namedSession : result;
     }
 
     /// <summary>
-    /// After a reconnect, register as the last <c>Register</c> did, in the session STP answered. A
-    /// failure is reported through <see cref="OnConnectionError"/>; the next reconnect tries again.
+    /// After a reconnect, register as the last <c>Register</c> did: in the session the caller named, or
+    /// naming none, so that the client follows STP's default session as it is now. A failure is
+    /// reported through <see cref="OnConnectionError"/>; the next reconnect tries again.
     /// </summary>
     private async Task RegisterAgainAsync(WebsocketClient ws, int reconnection)
     {
@@ -168,7 +168,7 @@ public class StpJsonRpcConnector : IStpExtendedConnector
         if (solvables == null || ws != _ws) return;
         try
         {
-            await RegisterAsync(_serviceName, solvables, _machineId, _sessionId, _user).ConfigureAwait(false);
+            await RegisterAsync(_serviceName, solvables, _machineId, _namedSession, _user).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
