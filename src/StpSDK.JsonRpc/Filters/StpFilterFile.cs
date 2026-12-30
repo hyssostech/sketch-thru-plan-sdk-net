@@ -118,9 +118,10 @@ public static class StpFilterFile
     private const int FileVersion = 2; // the file, and an entry with nothing newer in it
     private const int UnitsVersion = 3; // an entry with several units, or a unit without its subordinates
     private const int DimVersion = 4; // an entry that dims what it leaves out
+    private const int PhasesVersion = 5; // an entry with phases
 
     /// <summary>The newest entry version this SDK reads. A newer entry is skipped, and the rest of its file is read.</summary>
-    public static int NewestEntryVersion => DimVersion;
+    public static int NewestEntryVersion => PhasesVersion;
 
     /// <summary>
     /// Reads a filter file. An entry that is newer, invalid, unnamed, without an id, there twice or bound to one plan is listed in
@@ -212,6 +213,7 @@ public static class StpFilterFile
     // The oldest entry version that holds the view, so an older STP reads what it can.
     private static int VersionFor(StpSavedFilter view)
     {
+        if (view.Parts.Any(p => p.Kind == StpFilterPartKind.Phases)) return PhasesVersion;
         if (view.FilterRestDimmed || view.Parts.Any(p => p.HasDim)) return DimVersion;
         return view.Parts.Any(p => p.NeedsUnitsVersion) ? UnitsVersion : FileVersion;
     }
@@ -236,7 +238,7 @@ public static class StpFilterFile
     {
         if (token is not JObject entry) throw new StpFilterException(T.NotAFilter);
         if (VersionOf(entry) is not { } version) throw new StpFilterException(T.VersionNotANumber);
-        if (version > DimVersion) throw new StpFilterException(T.NewerEntry(StpFilterValues.NumberText(version)));
+        if (version > PhasesVersion) throw new StpFilterException(T.NewerEntry(StpFilterValues.NumberText(version)));
         string? name = Scalar(StpFilterValues.Get(entry, "name"));
         var filter = StpFilterValues.Get(entry, "filter") as JObject;
         var parts = version >= 2 && StpFilterValues.Get(entry, "parts") is JArray given ? given : new JArray();

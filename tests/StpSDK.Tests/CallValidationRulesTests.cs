@@ -49,7 +49,7 @@ public class CallValidationRulesTests
     public void TheEmbeddedRules_AreForTheVendoredContract()
     {
         var contract = JObject.Parse(File.ReadAllText(Path.Combine(TestContext.CurrentContext.TestDirectory, "TestData", "Contract", "sketch-thru-plan-api.json")));
-        Assert.That((Rules.Version, Rules.ContractVersion), Is.EqualTo(("1.0.12", (string)contract["info"]!["version"]!)));
+        Assert.That((Rules.Version, Rules.ContractVersion), Is.EqualTo(("1.0.13", (string)contract["info"]!["version"]!)));
         var methods = contract["methods"]!.Select(m => (string)m["name"]!).ToHashSet();
         Assert.That(Rules.Methods.Where(m => !methods.Contains(m)), Is.Empty, "the rules name a method the contract lacks");
     }

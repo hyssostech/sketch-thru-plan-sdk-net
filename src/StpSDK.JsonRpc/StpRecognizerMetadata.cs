@@ -582,6 +582,58 @@ public partial class StpRecognizer
 
     #endregion
 
+    #region Phases (STP-2100)
+
+    /// <summary>
+    /// The phases of the plan, as STP holds them now, in no promised order. Sends <c>GetPhases</c>. To follow them live,
+    /// attach <see cref="OnPhaseAdded"/>, <see cref="OnPhaseModified"/> and <see cref="OnPhaseDeleted"/>; a new or loaded
+    /// plan drops them all without a delete for each: read them again on NewScenario.
+    /// </summary>
+    public async Task<List<StpPhase>> GetPhasesAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await SendRequestAsync("GetPhases", new { }, cancellationToken).ConfigureAwait(false);
+        return ReadVerbatim<List<StpPhase>>(result) ?? new List<StpPhase>();
+    }
+
+    /// <summary>
+    /// Add a phase to the plan. Sends <c>AddPhase</c>. Answers <c>done</c> with the stored phase, or refused with nothing
+    /// stored: <c>name_taken</c>, <c>stale</c> (the plan holds that id) or <c>no_scenario</c> (see
+    /// <see cref="StpPhaseStatus"/>). An add under the id of a phase that was deleted brings it back, with what is sent now.
+    /// <see cref="OnPhaseAdded"/> goes to every client of the session. A phase STP cannot take (a blank name, a start after
+    /// the end, a colour it does not know) is raised as <see cref="StpException"/>.
+    /// </summary>
+    /// <param name="phase">The phase: its name, StartTime and EndTime. Without a Poid STP gives it one; without a Color STP
+    /// chooses one that is told apart from the neighbours'.</param>
+    public Task<StpPhaseOutcome> AddPhaseAsync(StpPhase phase, CancellationToken cancellationToken = default) =>
+        WritePhaseAsync("AddPhase", new { phase = phase?.ToInput() }, cancellationToken);
+
+    /// <summary>
+    /// Replace the phase of the plan that has <paramref name="phase"/>'s Poid. Sends <c>UpdatePhase</c>. A rename, a move and
+    /// another colour are each an update. Answers <c>done</c> with the stored phase; <c>stale</c> with the version someone
+    /// else wrote; <c>gone</c>; or <c>name_taken</c>. <see cref="OnPhaseModified"/> goes to every client of the session. A
+    /// phase STP cannot take, or a blank version, is raised as <see cref="StpException"/>.
+    /// </summary>
+    /// <param name="phase">The phase as it is to be stored. Without Extensions STP keeps the stored ones: another client may
+    /// keep its own data there.</param>
+    /// <param name="baseVersion">The DbVersion of the phase the change was made from.</param>
+    public Task<StpPhaseOutcome> UpdatePhaseAsync(StpPhase phase, string baseVersion, CancellationToken cancellationToken = default) =>
+        WritePhaseAsync("UpdatePhase", new { phase = phase?.ToInput(), baseVersion = baseVersion ?? "" }, cancellationToken);
+
+    /// <summary>
+    /// Delete a phase of the plan. Sends <c>DeletePhase</c>. No task or symbol is touched. Answers <c>done</c>; <c>stale</c>
+    /// with the version someone else wrote; or <c>gone</c>. <see cref="OnPhaseDeleted"/> goes to every client of the session.
+    /// A blank id or version is raised as <see cref="StpException"/>.
+    /// </summary>
+    /// <param name="id">The phase's Poid.</param>
+    /// <param name="baseVersion">The DbVersion of the phase that was read.</param>
+    public Task<StpPhaseOutcome> DeletePhaseAsync(string id, string baseVersion, CancellationToken cancellationToken = default) =>
+        WritePhaseAsync("DeletePhase", new { id, baseVersion = baseVersion ?? "" }, cancellationToken);
+
+    private async Task<StpPhaseOutcome> WritePhaseAsync(string method, object parameters, CancellationToken cancellationToken) =>
+        ReadVerbatim<StpPhaseOutcome>(await SendRequestAsync(method, parameters, cancellationToken).ConfigureAwait(false));
+
+    #endregion
+
     #region Naming (STP-1706, STP-1823; joined STP 5.12.1 contract, sdk-js bb4d027)
 
     /// <summary>

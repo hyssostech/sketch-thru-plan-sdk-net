@@ -10,7 +10,7 @@ plugins are folded in under the relevant versions.
 ### Summary
 
 **STP 5.12.1 (STP-2048): saved views (the plan's named filters and the
-server's Shared library) and unit naming.**
+server's Shared library), unit naming, and the plan's phases (STP-2100).**
 
 - New: `GetPlanViewsAsync`, `AddPlanViewAsync`, `UpdatePlanViewAsync` and
   `DeletePlanViewAsync`, with the `OnPlanViewAdded`, `OnPlanViewModified` and
@@ -27,6 +27,12 @@ server's Shared library) and unit naming.**
   `NamingCustomization`, `WordListChange`, `NamingRowChange`,
   `NamingLayerEffect`, `NamingPublishResult`, `NamingTarget`,
   `NamingPublishStatus`.
+- New: phases of the plan (STP-2100): `GetPhasesAsync`, `AddPhaseAsync`,
+  `UpdatePhaseAsync` and `DeletePhaseAsync`, with the `OnPhaseAdded`,
+  `OnPhaseModified` and `OnPhaseDeleted` events (and `WhenPhase*` streams).
+- New phase types: `StpPhase` (with `ColorNames` and `Contains(task)`),
+  `StpPhaseOutcome`, `StpPhaseStatus`; and `StpPickedPhase`, for a saved view
+  that holds the phases that are on (`StpFilterPart.PickedPhases`).
 - New: filters in the client (STP-2103): `StpFilter`, `StpFilterPart`,
   `StpSavedFilter` and `StpFilterFile` read, check and write STP's filters and
   need no engine. They match the JavaScript SDK's classes.
@@ -39,10 +45,11 @@ server's Shared library) and unit naming.**
   serves a contract method or event.
 - Changed: a request STP never answers times out with a message that names the
   method (STP-2103).
-- Changed: the call-validation rules are 1.0.12, for contract 0.9.14
-  (STP-2103); they were 1.0.10, for 0.9.11. The view and naming writes now
-  have rules.
-- Samples: a Saved views panel and a Naming toolbar button in ScenarioSample.
+- Changed: the call-validation rules are 1.0.13, for contract 0.9.15
+  (STP-2103, STP-2100); they were 1.0.10, for 0.9.11. The view, phase and
+  naming writes now have rules.
+- Samples: a Saved views panel, a Phases panel and a Naming toolbar button in
+  ScenarioSample.
 
 ### Notes
 
@@ -52,6 +59,14 @@ something; `stale`, `gone`, `no_scenario`, and for the Shared library
 `name_taken`, `plan_only`, `invalid` and `unavailable`, say why not, with a
 message. A call the engine refuses (for example one with no `baseStamp`)
 throws `StpException` with the engine's text.
+
+**Phases (STP-2100).** `baseVersion` of a change or a delete is the phase's
+`DbVersion`. A refused write answers its status, as for the views; `stale`
+carries the phase as STP holds it. `Color` is open text: a name a later STP
+sends is kept, and sent back unchanged. An update replaces the whole phase,
+except `Extensions`: leave them null and STP keeps the stored ones. An add
+under the id of a deleted phase brings it back. The phase tests run against
+answers recorded from the engine's own code (`TestData/Phases`).
 
 **The filter is raw.** `SavedView.Filter` is a `JObject`, sent and returned
 as is. View payloads are read without date conversion, so `Written` and any
@@ -77,9 +92,9 @@ which the contract reads as the empty layer. Naming notices are read without
 date conversion, and a `NamingChanged` without a stamp is dropped and reported
 through `OnStpMessage`.
 
-**Contract.** The vendored contract is 0.9.14, unchanged from the JavaScript
+**Contract.** The vendored contract is 0.9.15, unchanged from the JavaScript
 SDK's 5.12.1 work (provisional: that contract is not final), so the coverage
-test checks the view and naming calls and events. The view tests run against
+test checks the view, phase and naming calls and events. The view tests run against
 answers recorded from the engine's own code (`TestData/Views`); the naming
 tests use the contract's examples until an engine recording is available.
 

@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /*
  * STP-2103. Re-pins what the filter classes share with the JavaScript SDK: the attributes and slots a filter
- * can test, the sentences the classes give, and the conformance cases both SDKs are checked with.
+ * can test, the names of the phase colours, the sentences the classes give, and the conformance cases both SDKs
+ * are checked with.
  *
  * All three live in hyssostech/sketch-thru-plan-sdk-js. This script fetches them at one commit and writes
- *   src/StpSDK.JsonRpc/Filters/stp-filter-table.json    the attributes and slots, embedded
+ *   src/StpSDK.JsonRpc/Filters/stp-filter-table.json    the attributes, slots and phase colours, embedded
  *   src/StpSDK.JsonRpc/Filters/stp-filter-texts.json    the sentences by name, {0} and {1} for what goes in them, embedded
  *   tests/StpSDK.Tests/TestData/Filters/stp-filter-conformance.json    the cases, verbatim
  * and records in Filters/stp-filter.pin.json where they came from and the SHA-256 of each (LF line endings).
@@ -67,7 +68,7 @@ for (const [name, text] of Object.entries(texts)) {
 const lines = (items) => items.map((item) => `    ${JSON.stringify(item)}`).join(',\n');
 const written = {
   'src/StpSDK.JsonRpc/Filters/stp-filter-table.json':
-    `{\n  "attributes": [\n${lines(table.attributes)}\n  ],\n  "slots": [\n${lines(table.slots)}\n  ]\n}\n`,
+    `{\n  "attributes": [\n${lines(table.attributes)}\n  ],\n  "slots": [\n${lines(table.slots)}\n  ],\n  "phaseColors": ${JSON.stringify(table.phaseColors)}\n}\n`,
   'src/StpSDK.JsonRpc/Filters/stp-filter-texts.json': JSON.stringify(templates, null, 2) + '\n',
   'tests/StpSDK.Tests/TestData/Filters/stp-filter-conformance.json': source[CASES],
 };

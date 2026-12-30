@@ -28,6 +28,8 @@ public enum StpFilterPartKind
     Hidden,
     /// <summary>A composed condition ("condition").</summary>
     Condition,
+    /// <summary>The plan's phases that are on ("phases").</summary>
+    Phases,
 }
 
 /// <summary>A unit picked by designator, with or without its subordinates.</summary>
@@ -55,9 +57,24 @@ public sealed class StpPickedTask
 }
 
 /// <summary>
+/// A phase that is on, by its name and, as a hint, its id. To find it in a plan, look for the id first, so a rename keeps it,
+/// and else for the name, ignoring case, so the view reads the same in another plan.
+/// </summary>
+public sealed class StpPickedPhase
+{
+    internal StpPickedPhase(string name, string? id) => (Name, Id) = (name, id);
+
+    /// <summary>The phase's name.</summary>
+    public string Name { get; }
+
+    /// <summary>Its plan id, or null.</summary>
+    public string? Id { get; }
+}
+
+/// <summary>
 /// One part of a saved view: a pane's column filter, the Sync Matrix slots, the quick-filter chips, picked units, a pre-defined
-/// Map filter, picked tasks, hidden symbols, or a composed condition. Which members are set depends on <see cref="Kind"/>; the
-/// rest hold their defaults.
+/// Map filter, picked tasks, hidden symbols, a composed condition, or the plan's phases that are on. Which members are set
+/// depends on <see cref="Kind"/>; the rest hold their defaults.
 /// </summary>
 public sealed class StpFilterPart
 {
@@ -139,6 +156,12 @@ public sealed class StpFilterPart
     /// <summary>A tasks part's tasks, in the order of <see cref="Values"/>.</summary>
     public IReadOnlyList<StpPickedTask> PickedTasks { get; private set; } = Array.Empty<StpPickedTask>();
 
+    /// <summary>
+    /// A phases part's phases, in ordinal order of name, then id. A task that is in any of them
+    /// (<see cref="StpPhase.Contains"/>) passes.
+    /// </summary>
+    public IReadOnlyList<StpPickedPhase> PickedPhases { get; private set; } = Array.Empty<StpPickedPhase>();
+
     /// <summary>True when what fails the part is dimmed and stays; false when it is hidden.</summary>
     public bool RestDimmed { get; private set; }
 
@@ -218,6 +241,14 @@ public sealed class StpFilterPart
                 break;
             case StpFilterPartKind.Condition:
                 o.Add("filter", Condition!.ToObject());
+                break;
+            case StpFilterPartKind.Phases:
+                o.Add("items", new JArray(PickedPhases.Select(p =>
+                {
+                    var item = new JObject(new JProperty("name", p.Name));
+                    if (p.Id != null) item.Add("id", p.Id);
+                    return item;
+                })));
                 break;
         }
         return o;
@@ -301,6 +332,8 @@ public sealed class StpFilterPart
                     Condition = StpFilter.From(StpFilterValues.Get(o, "filter") as JObject
                         ?? throw new StpFilterException(T.ConditionNoFilter)),
                 };
+            case "phases":
+                return ReadPhases(o);
             default:
                 throw new StpFilterException(T.PartKind(kind));
         }
@@ -368,6 +401,23 @@ public sealed class StpFilterPart
         {
             Values = values,
             PickedTasks = values.Select(id => new StpPickedTask(id, shown[id])).ToList().AsReadOnly(),
+        };
+    }
+
+    private static StpFilterPart ReadPhases(JObject o)
+    {
+        var picked = Objects(List(o, "items", T.PhasesNoItems), T.PhaseNotObject)
+            .Select(p => (Name: Text(StpFilterValues.Get(p, "name")), Id: Text(StpFilterValues.Get(p, "id"))))
+            .ToList();
+        if (picked.Count == 0) throw NotValid(T.PhasesNone);
+        if (picked.Any(p => string.IsNullOrWhiteSpace(p.Name))) throw NotValid(T.PhasesNoName);
+        return new StpFilterPart(StpFilterPartKind.Phases)
+        {
+            // One id is one phase, by the first name it had; without an id, one name is one phase.
+            PickedPhases = picked.Select(p => new StpPickedPhase(p.Name!.Trim(), string.IsNullOrWhiteSpace(p.Id) ? null : p.Id!.Trim()))
+                .GroupBy(p => (p.Id != null, p.Id ?? p.Name)).Select(g => g.First())
+                .OrderBy(p => p.Name, StringComparer.Ordinal).ThenBy(p => p.Id ?? "", StringComparer.Ordinal)
+                .ToList().AsReadOnly(),
         };
     }
 

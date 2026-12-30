@@ -142,6 +142,9 @@ public partial class Form1 : Form
             // Saved views - see Form1.Views.cs
             SubscribeViewEvents();
 
+            // Phases - see Form1.Phases.cs
+            SubscribePhaseEvents();
+
             // Unit naming - see Form1.Naming.cs
             SubscribeNamingEvents();
 
@@ -184,6 +187,9 @@ public partial class Form1 : Form
 
         // Saved view panel - see Form1.Views.cs
         ShowViewPanel();
+
+        // Phase panel - see Form1.Phases.cs
+        ShowPhasePanel();
 
         // Unit naming button - see Form1.Naming.cs
         AddNamingButton();

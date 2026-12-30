@@ -48,7 +48,7 @@ listed on nuget.org.
 
 | SDK version | Contract version | Newest STP surface | STP floor |
 |---|---|---|---|
-| 0.7.0 | 0.9.14 | 5.12.1 | 5.6.0 |
+| 0.7.0 | 0.9.15 | 5.12.1 | 5.6.0 |
 | 0.6.0 | not recorded | before 5.12 | 5.6.0 |
 
 A version works with every STP release from its floor up, but an older STP does not serve the methods and events that
@@ -78,7 +78,7 @@ catch (StpMethodNotServedException e)
 * A request STP never answers times out with a `TimeoutException`, and the message names the method.
 * An event is not refused: an older STP just never sends it. Before relying on `OnNamingChanged`, call
   `GetNamingAsync`; before the plan view events, `GetPlanViewsAsync`; before `OnSharedViewChanged`,
-  `ListSharedViewsAsync`.
+  `ListSharedViewsAsync`; before the phase events, `GetPhasesAsync`.
 * A method that sends without waiting for an answer cannot report that an older STP ignored it.
 
 `StpReleases.FirstServing("NamingChanged")` returns the first STP release that serves a method or event, or null when
@@ -106,6 +106,41 @@ if (view != null)
   skips that filter instead of changing it.
 * Skip reasons and validation errors are texts for people. They may be reworded, so do not compare these texts in code.
 * `SavedViewInput.From(stored)` sends a view back exactly as STP sent it, with every key.
+
+### Phases
+
+STP 5.12.1 and later. A phase is a named, coloured range of time slots of the plan, shared by everyone in the session:
+`GetPhasesAsync`, `AddPhaseAsync`, `UpdatePhaseAsync`, `DeletePhaseAsync`, and the events `OnPhaseAdded`,
+`OnPhaseModified` and `OnPhaseDeleted`. The JavaScript SDK has the same methods, events and model.
+
+```csharp
+var phases = new ConcurrentDictionary<string, StpPhase>();
+stp.OnPhaseAdded += (poid, phase, isUndo, batchId) => phases[poid] = phase;
+stp.OnPhaseModified += (poid, phase, isUndo, batchId) => phases[poid] = phase;
+stp.OnPhaseDeleted += (poid, isUndo, batchId) => phases.TryRemove(poid, out _);
+// A new or loaded plan drops the old phases without an event for each: on OnNewScenario, call GetPhasesAsync again
+
+var added = await stp.AddPhaseAsync(new StpPhase { Name = "Shape", StartTime = 1, EndTime = 4 });   // STP gives the id and a colour
+if (added.IsDone)
+{
+    StpPhase phase = added.Phase;
+    phase.EndTime = 6;
+    StpPhaseOutcome answer = await stp.UpdatePhaseAsync(phase, phase.DbVersion);
+    if (!answer.IsDone) Console.WriteLine(answer.Message);   // answer.Phase is the phase as STP holds it
+}
+```
+
+* `baseVersion` is the phase's `DbVersion`, as it was when you read the phase you changed. When someone wrote the phase in
+  between, STP stores nothing and answers `stale` with their version.
+* A refusal (`stale`, `gone`, `name_taken`, `no_scenario`; see `StpPhaseStatus`) is an answer, not an exception: read
+  `Status`. A phase STP cannot take, for example one with a blank name, throws `StpException`.
+* `phase.Contains(task)` says whether a task is in the phase. STP does not store that.
+* `Color` is a name; your app gives it its value. `StpPhase.ColorNames` has the names this version knows. A later STP may
+  send another: show it in a neutral colour, and send it back unchanged.
+* An update replaces the whole phase, except `Extensions`: leave them null and STP keeps the stored ones.
+  To add your own, send back the ones you read with yours among them: what is sent replaces them all, and other clients
+  keep their ids there.
+* To bring a deleted phase back, add it again under its `Poid`.
 
 ## Getting started
 

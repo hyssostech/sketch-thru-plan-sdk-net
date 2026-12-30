@@ -456,6 +456,30 @@ of the session; `OnSharedViewChanged` reports changes to the Shared library by a
 `view` null for a delete. A new or loaded plan drops its views without a `PlanViewDeleted`, so the sample reads
 them again on `OnNewScenario`. The same streams are available as observables (`WhenPlanViewAdded`, ...).
 
+## Phases
+
+The `Phases` panel ([Form1.Phases.cs](./Form1.Phases.cs)) and its toolbar button work as the saved views do. It needs
+STP 5.12.1 or later.
+
+A phase is a named, coloured range of time slots of the plan, shared by everyone in the session. The panel lists the
+plan's phases (`GetPhasesAsync`) and adds, changes and deletes one (`AddPhaseAsync`, `UpdatePhaseAsync`,
+`DeletePhaseAsync`); `Undo last` undoes the last change made in this panel (`UndoLastOp`).
+
+```csharp
+// STP gives a new phase its id, and a colour when none is chosen
+StpPhaseOutcome added = await _stpRecognizer.AddPhaseAsync(new StpPhase { Name = name, StartTime = 1, EndTime = 4 });
+// A change or a delete names the version it was made from, the phase's DbVersion
+StpPhaseOutcome changed = await _stpRecognizer.UpdatePhaseAsync(phase, phase.DbVersion);
+```
+
+A write that ran answers a status, as for the views: `done` is the only one that changed anything, and `stale`, `gone`,
+`name_taken` and `no_scenario` say why not (`StpPhaseStatus`). A phase STP cannot take, for example one with a blank
+name, throws.
+
+`OnPhaseAdded`, `OnPhaseModified` and `OnPhaseDeleted` report the changes of every client of the session, this one
+included, and an undo with `isUndo` true. A new or loaded plan drops its phases without a `PhaseDeleted`, so the sample
+reads them again on `OnNewScenario`. To see phases shared, run the sample next to another STP client.
+
 ## Unit naming
 
 The `Naming` toolbar button ([Form1.Naming.cs](./Form1.Naming.cs)) reads the naming customization in effect with

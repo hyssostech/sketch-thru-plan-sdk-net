@@ -60,6 +60,10 @@ internal static class StpFilterTexts
     public static string TasksNoItems => Say();
     public static string TaskNotObject => Say();
     public static string HiddenNoIds => Say();
+    public static string PhasesNoItems => Say();
+    public static string PhasesNone => Say();
+    public static string PhasesNoName => Say();
+    public static string PhaseNotObject => Say();
     public static string IdsNone => Say();
     public static string IdsBlank => Say();
     public static string ConditionNoFilter => Say();

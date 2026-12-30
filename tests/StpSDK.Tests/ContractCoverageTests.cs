@@ -22,8 +22,8 @@ namespace StpSDK.Tests;
 public class ContractCoverageTests
 {
     // The pinned copy. Change these only together with the vendored file and its README.
-    private const string ContractVersion = "0.9.14";
-    private const string ContractSha256 = "6ea59728b2990662ca6f1d1b35dcafb6300dc238e713822397116a32dd36140b";
+    private const string ContractVersion = "0.9.15";
+    private const string ContractSha256 = "6983a2468eacaecba61f51758e0263ece47e0e786c090c39c51c51d41a03f7e9";
 
     /// <summary>
     /// A contract name and the SDK member that carries it: a public method (or event) of

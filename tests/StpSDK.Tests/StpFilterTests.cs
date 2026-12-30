@@ -215,7 +215,7 @@ public class StpFilterTests
             Is.EquivalentTo(new[]
             {
                 "StpFilter", "StpFilterException", "StpFilterAttribute", "StpFilterSlot",
-                "StpFilterPart", "StpFilterPartKind", "StpPickedUnit", "StpPickedTask",
+                "StpFilterPart", "StpFilterPartKind", "StpPickedUnit", "StpPickedTask", "StpPickedPhase",
                 "StpSavedFilter", "StpFilterFile", "StpFilterFileContent", "StpFilterFileSkip", "StpFilterFileException",
             }));
 

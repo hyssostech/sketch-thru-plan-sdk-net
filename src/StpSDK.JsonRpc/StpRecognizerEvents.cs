@@ -100,6 +100,11 @@ public delegate void PlanViewModifiedDelegate(string poid, SavedView view, bool 
 public delegate void PlanViewDeletedDelegate(string poid, bool isUndo, string batchId);
 public delegate void SharedViewChangedDelegate(string action, string id, SavedView view);
 
+// Phases of the plan (STP-2100), contract 0.9.15.
+public delegate void PhaseAddedDelegate(string poid, StpPhase phase, bool isUndo, string batchId);
+public delegate void PhaseModifiedDelegate(string poid, StpPhase phase, bool isUndo, string batchId);
+public delegate void PhaseDeletedDelegate(string poid, bool isUndo, string batchId);
+
 // Naming (STP-1706), joined STP 5.12.1 contract.
 public delegate void NamingChangedDelegate(NamingNotice notice);
 
@@ -315,6 +320,30 @@ public class SharedViewChangedEventArgs
     public SharedViewChangedEventArgs(string action, string id, SavedView view) { Action = action; Id = id; View = view; }
 }
 
+/// <summary><see cref="StpRecognizer.WhenPhaseAdded"/> / <see cref="StpRecognizer.WhenPhaseModified"/>: a phase of the plan.</summary>
+public class PhaseEventArgs
+{
+    /// <summary>The phase's id.</summary>
+    public string Poid { get; }
+    /// <summary>The phase as stored.</summary>
+    public StpPhase Phase { get; }
+    public bool IsUndo { get; }
+    /// <summary>The batch it arrived in, or null.</summary>
+    public string BatchId { get; }
+    public PhaseEventArgs(string poid, StpPhase phase, bool isUndo, string batchId) { Poid = poid; Phase = phase; IsUndo = isUndo; BatchId = batchId; }
+}
+
+/// <summary><see cref="StpRecognizer.WhenPhaseDeleted"/>: a phase of the plan was deleted.</summary>
+public class PhaseDeletedEventArgs
+{
+    /// <summary>The phase's id.</summary>
+    public string Poid { get; }
+    public bool IsUndo { get; }
+    /// <summary>The batch it arrived in, or null.</summary>
+    public string BatchId { get; }
+    public PhaseDeletedEventArgs(string poid, bool isUndo, string batchId) { Poid = poid; IsUndo = isUndo; BatchId = batchId; }
+}
+
 /// <summary><see cref="StpRecognizer.WhenNamingChanged"/>: the effective naming convention changed.</summary>
 public class NamingChangedEventArgs
 {
@@ -475,6 +504,24 @@ public partial class StpRecognizer
     /// a delete. Wire event <c>SharedViewChanged</c>. Subscribed only while a handler is attached.
     /// </summary>
     public event SharedViewChangedDelegate OnSharedViewChanged;
+
+    /// <summary>
+    /// A phase was added to the plan (STP-2100), by any client of the session. A loaded plan, and joining a session,
+    /// announce each phase the plan holds with it. Wire event <c>PhaseAdded</c>; <c>poid</c> is the phase's id. Subscribed
+    /// only while a handler is attached.
+    /// </summary>
+    public event PhaseAddedDelegate OnPhaseAdded;
+    /// <summary>
+    /// A phase of the plan was changed (STP-2100), by any client of the session. Wire event <c>PhaseModified</c>.
+    /// Subscribed only while a handler is attached.
+    /// </summary>
+    public event PhaseModifiedDelegate OnPhaseModified;
+    /// <summary>
+    /// A phase of the plan was deleted (STP-2100), by any client of the session. It can come more than once for one phase.
+    /// A new or loaded plan drops its phases without it: read them again on NewScenario. Wire event <c>PhaseDeleted</c>.
+    /// Subscribed only while a handler is attached.
+    /// </summary>
+    public event PhaseDeletedDelegate OnPhaseDeleted;
 
     /// <summary>
     /// The effective naming convention changed (STP-1706): a publish, a word list refresh, or a plan's
@@ -700,6 +747,27 @@ public partial class StpRecognizer
             handler => (action, id, view) => handler(new SharedViewChangedEventArgs(action, id, view)),
             h => OnSharedViewChanged += h,
             h => OnSharedViewChanged -= h);
+
+    /// <summary><see cref="OnPhaseAdded"/> as a stream (wire event <c>PhaseAdded</c>).</summary>
+    public IObservable<PhaseEventArgs> WhenPhaseAdded =>
+        Observable.FromEvent<PhaseAddedDelegate, PhaseEventArgs>(
+            handler => (poid, phase, isUndo, batchId) => handler(new PhaseEventArgs(poid, phase, isUndo, batchId)),
+            h => OnPhaseAdded += h,
+            h => OnPhaseAdded -= h);
+
+    /// <summary><see cref="OnPhaseModified"/> as a stream (wire event <c>PhaseModified</c>).</summary>
+    public IObservable<PhaseEventArgs> WhenPhaseModified =>
+        Observable.FromEvent<PhaseModifiedDelegate, PhaseEventArgs>(
+            handler => (poid, phase, isUndo, batchId) => handler(new PhaseEventArgs(poid, phase, isUndo, batchId)),
+            h => OnPhaseModified += h,
+            h => OnPhaseModified -= h);
+
+    /// <summary><see cref="OnPhaseDeleted"/> as a stream (wire event <c>PhaseDeleted</c>).</summary>
+    public IObservable<PhaseDeletedEventArgs> WhenPhaseDeleted =>
+        Observable.FromEvent<PhaseDeletedDelegate, PhaseDeletedEventArgs>(
+            handler => (poid, isUndo, batchId) => handler(new PhaseDeletedEventArgs(poid, isUndo, batchId)),
+            h => OnPhaseDeleted += h,
+            h => OnPhaseDeleted -= h);
 
     /// <summary><see cref="OnNamingChanged"/> as a stream (wire event <c>NamingChanged</c>).</summary>
     public IObservable<NamingChangedEventArgs> WhenNamingChanged =>

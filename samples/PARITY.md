@@ -1,10 +1,10 @@
 # Sample parity: JS and .NET
 
-Every method and event of the STP contract (`sketch-thru-plan-api.json`, contract 0.9.14), the JavaScript sample
+Every method and event of the STP contract (`sketch-thru-plan-api.json`, contract 0.9.15), the JavaScript sample
 that shows it, and the .NET sample that shows it. The capability names are the contract's, the same names the
 JavaScript SDK's table ([samples/PARITY.md](https://github.com/hyssostech/sketch-thru-plan-sdk-js/blob/main/samples/PARITY.md)
 in hyssostech/sketch-thru-plan-sdk-js) uses, so the two tables line up row by row. Rows marked (5.12.1) are the
-saved view and naming calls and events of STP 5.12.1; contract 0.9.14 is provisional (not final).
+saved view, phase and naming calls and events of STP 5.12.1; contract 0.9.15 is provisional (not final).
 
 * **JS sample** - the samples under `samples/` of the JavaScript SDK (`quickstart/js` and `quickstart/ts` are its
   quickstarts); "via" names the higher-level JS call that sends the method
@@ -90,7 +90,7 @@ Where one .NET method has a text overload and an `ObjectSet` overload, the row n
 | AdvertiseViewport | **none** | **none** | `AdvertiseViewport` |
 | SetAutoTasking | **none** | TaskingSample | `SetAutoTasking` |
 | ResetRole | **none** | **none** | `ResetRole` |
-| UndoLastOp | **none** | **none** | `UndoLastOp` |
+| UndoLastOp | scenario | ScenarioSample | `UndoLastOp` |
 | ResetStpScenario | **none** | TaskingSample | `ResetStpScenarioAsync` |
 | GetActiveScenarioDescription | **none** | **none** | `GetActiveScenarioDescriptionAsync` |
 | GetAllObjects | **none** | **none** | `RequestAllStpObjectsAsync` |
@@ -106,6 +106,10 @@ Where one .NET method has a text overload and an `ObjectSet` overload, the row n
 | ListSharedViews (5.12.1) | **none** | ScenarioSample | `ListSharedViewsAsync` |
 | PublishSharedView (5.12.1) | **none** | ScenarioSample | `PublishSharedViewAsync` |
 | DeleteSharedView (5.12.1) | **none** | ScenarioSample | `DeleteSharedViewAsync` |
+| GetPhases (5.12.1) | scenario | ScenarioSample | `GetPhasesAsync` |
+| AddPhase (5.12.1) | scenario | ScenarioSample | `AddPhaseAsync` |
+| UpdatePhase (5.12.1) | scenario | ScenarioSample | `UpdatePhaseAsync` |
+| DeletePhase (5.12.1) | scenario | ScenarioSample | `DeletePhaseAsync` |
 | GetNaming (5.12.1) | **none** | ScenarioSample | `GetNamingAsync` |
 | PublishNaming (5.12.1) | **none** | **none** | `PublishNamingAsync` |
 
@@ -117,7 +121,7 @@ Where one .NET method has a text overload and an `ObjectSet` overload, the row n
 | SpeechRecognized | arcgis/react, arcgis/ts, basic, batches, c2sim, commands, objectsets, quickstart/js, quickstart/ts, roles, scenario, session, taskhistory, tasks, to | C2SIMSample, DotNetFrameworkSample, EditingSample, RolesSample, ScenarioSample, SessionSample, SpeechSample, TaskOrgSample, TaskingSample, quickstart | `OnSpeechRecognized` |
 | SpeechDiscarded | **none** | **none** | `OnSpeechDiscarded` |
 | SpeechParsed | **none** | **none** | `OnSpeechParsed` |
-| NewScenario | **none** | **none** | `OnNewScenario` |
+| NewScenario | scenario | ScenarioSample | `OnNewScenario` |
 | SymbolAdded | arcgis/react, arcgis/ts, basic, batches, c2sim, commands, objectsets, quickstart/js, quickstart/ts, roles, scenario, session, taskhistory, tasks, to | C2SIMSample, DotNetFrameworkSample, EditingSample, RolesSample, ScenarioSample, SessionSample, SpeechSample, TaskOrgSample, TaskingSample, quickstart | `OnSymbolAdded`, `OnSymbolAddedExt` |
 | SymbolModified | arcgis/react, arcgis/ts, basic, batches, c2sim, commands, objectsets, quickstart/js, quickstart/ts, roles, scenario, session, taskhistory, tasks, to | C2SIMSample, DotNetFrameworkSample, EditingSample, RolesSample, ScenarioSample, SessionSample, SpeechSample, TaskOrgSample, TaskingSample, quickstart | `OnSymbolModified`, `OnSymbolModifiedExt` |
 | SymbolDeleted | arcgis/react, arcgis/ts, basic, batches, c2sim, commands, objectsets, quickstart/js, quickstart/ts, roles, scenario, session, taskhistory, tasks, to | C2SIMSample, DotNetFrameworkSample, EditingSample, RolesSample, ScenarioSample, SessionSample, SpeechSample, TaskOrgSample, TaskingSample, quickstart | `OnSymbolDeleted`, `OnSymbolDeletedExt` |
@@ -151,6 +155,9 @@ Where one .NET method has a text overload and an `ObjectSet` overload, the row n
 | PlanViewModified (5.12.1) | **none** | ScenarioSample | `OnPlanViewModified` |
 | PlanViewDeleted (5.12.1) | **none** | ScenarioSample | `OnPlanViewDeleted` |
 | SharedViewChanged (5.12.1) | **none** | ScenarioSample | `OnSharedViewChanged` |
+| PhaseAdded (5.12.1) | scenario | ScenarioSample | `OnPhaseAdded` |
+| PhaseModified (5.12.1) | scenario | ScenarioSample | `OnPhaseModified` |
+| PhaseDeleted (5.12.1) | scenario | ScenarioSample | `OnPhaseDeleted` |
 | NamingChanged (5.12.1) | **none** | ScenarioSample | `OnNamingChanged` |
 | StpMessage | arcgis/react, arcgis/ts, basic, batches, c2sim, commands, objectsets, quickstart/js, quickstart/ts, roles, scenario, session, taskhistory, tasks, to | C2SIMSample, DotNetFrameworkSample, EditingSample, RolesSample, ScenarioSample, SessionSample, SpeechSample, TaskOrgSample, TaskingSample, quickstart | `OnStpMessage` |
 | RequestResponse | every sample (transport) | every sample (transport) | - |

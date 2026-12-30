@@ -43,7 +43,7 @@ public class StpFilterExchangeTests
         Assert.Multiple(() =>
         {
             Assert.That(read.Skipped, Is.Empty);
-            Assert.That(read.Filters, Has.Count.EqualTo(49));
+            Assert.That(read.Filters, Has.Count.EqualTo(55));
             Assert.That(StpFilterCases.Canon(StpFilterFile.Write(read.Filters)), Is.EqualTo(StpFilterCases.Canon(text)));
         });
     }
@@ -65,7 +65,7 @@ public class StpFilterExchangeTests
             Assert.That(StpFilterCases.Canon(StpFilterFile.WriteOne(read.Filters[0])), Is.EqualTo(StpFilterCases.Canon(known)));
         });
         // The same key under a version this SDK does not know: skipped and said, so nothing is lost by a rewrite.
-        read = StpFilterFile.Read($$"""{"format":"stp-filters","v":2,"filters":[{{newer.Replace("\"v\":2", "\"v\":5")}}]}""");
+        read = StpFilterFile.Read($$"""{"format":"stp-filters","v":2,"filters":[{{newer.Replace("\"v\":2", "\"v\":99")}}]}""");
         Assert.Multiple(() =>
         {
             Assert.That(read.Filters, Is.Empty);

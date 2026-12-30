@@ -1,14 +1,14 @@
 {
   "repo": "hyssostech/sketch-thru-plan-sdk-js",
-  "ref": "bb4d02756b95ce85b0b69e2ac42215b51ca0480e",
+  "ref": "206feaf08f4063ca963d51a9916361e11d512e81",
   "sources": {
-    "src/filters/stpfiltertable.ts": "fc8ee0966f43ff2d5b6d58c1055c6d921197b039473016badf9bbd63474434c9",
-    "src/filters/stpfiltertexts.ts": "d99e041359fe7debd9bc49f7f4de622af054ce1d098fb6e1e3d5049802706d4a",
-    "test/fixtures/stp-filter-conformance.json": "00b092231aa22a1fd2e9ff53e12b865719b0243119050d933b43296af3c9e7db"
+    "src/filters/stpfiltertable.ts": "f81611b5575c8d97d053943ac494293993cfc79cb7fa1a06066a72cdf80252cd",
+    "src/filters/stpfiltertexts.ts": "27d847437788e70353b0b61114f8f358b6c51193dba2ce427a384210104931aa",
+    "test/fixtures/stp-filter-conformance.json": "9ebd1cb929d258f4aa08b6a2a8540cdad56c12569fbbdd9775cb9d4b6f1d9433"
   },
   "files": {
-    "stp-filter-table.json": "bbf52b13287c0adbce32fcf6626ec5bcfb5dced7c1b7a40590835b218108d2d7",
-    "stp-filter-texts.json": "0fb3f6cbafe4fbaf55c7e62eeb3634310b569c2b174e2d4d0c0a1970147e5089",
-    "stp-filter-conformance.json": "00b092231aa22a1fd2e9ff53e12b865719b0243119050d933b43296af3c9e7db"
+    "stp-filter-table.json": "161579c1e4211e852c5ae6f56d3692555cc136b30f7137e6be556d85534e930b",
+    "stp-filter-texts.json": "64a95b4d7a1662ae25b63469ebc583fdfc397ed39462dda28d1731e2442e1fb9",
+    "stp-filter-conformance.json": "9ebd1cb929d258f4aa08b6a2a8540cdad56c12569fbbdd9775cb9d4b6f1d9433"
   }
 }

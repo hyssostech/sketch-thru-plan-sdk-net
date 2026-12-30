@@ -215,6 +215,9 @@ public partial class StpRecognizer : IDisposable
         if (OnPlanViewModified != null) solvables.Add("PlanViewModified");
         if (OnPlanViewDeleted != null) solvables.Add("PlanViewDeleted");
         if (OnSharedViewChanged != null) solvables.Add("SharedViewChanged");
+        if (OnPhaseAdded != null) solvables.Add("PhaseAdded");
+        if (OnPhaseModified != null) solvables.Add("PhaseModified");
+        if (OnPhaseDeleted != null) solvables.Add("PhaseDeleted");
         if (OnNamingChanged != null) solvables.Add("NamingChanged");
 
         return solvables;
@@ -305,6 +308,9 @@ public partial class StpRecognizer : IDisposable
                 "PlanViewModified" => HandlePlanViewModified,
                 "PlanViewDeleted" => HandlePlanViewDeleted,
                 "SharedViewChanged" => HandleSharedViewChanged,
+                "PhaseAdded" => p => HandlePhase(p, (poid, phase, isUndo, batchId) => OnPhaseAdded?.Invoke(poid, phase, isUndo, batchId)),
+                "PhaseModified" => p => HandlePhase(p, (poid, phase, isUndo, batchId) => OnPhaseModified?.Invoke(poid, phase, isUndo, batchId)),
+                "PhaseDeleted" => HandlePhaseDeleted,
                 "NamingChanged" => HandleNamingChanged,
                 _ => null,
             };
@@ -328,9 +334,11 @@ public partial class StpRecognizer : IDisposable
             // then renders back in the current culture. Read these payloads verbatim instead, so the
             // entry carries exactly what the engine sent (a comment that looks like a date included).
             // A saved view's filter is free-form JSON, and its written time a string: read them verbatim too.
-            // A naming notice is strings throughout (stamps, words, rows): verbatim as well.
+            // A phase's name, description and extensions are free text; a naming notice is strings throughout (stamps, words,
+            // rows): verbatim as well.
             if (method == "TaskEventAdded" || method == "TaskEventModified"
                 || method == "PlanViewAdded" || method == "PlanViewModified" || method == "SharedViewChanged"
+                || method == "PhaseAdded" || method == "PhaseModified"
                 || method == "NamingChanged")
                 p = ParseVerbatim(json)["params"];
 
@@ -899,6 +907,30 @@ public partial class StpRecognizer : IDisposable
 
         // view is null for a delete.
         OnSharedViewChanged?.Invoke(action, id, ViewOf(p));
+    }
+
+    private void HandlePhase(JToken p, Action<string, StpPhase, bool, string> raise)
+    {
+        string poid = p["poid"]?.ToString();
+        if (string.IsNullOrEmpty(poid) || p["phase"] is not JObject phase)
+        {
+            Dropped("poid was missing or phase was missing");
+            return;
+        }
+
+        raise(poid, phase.ToObject<StpPhase>(), IsUndoOf(p), BatchIdOf(p));
+    }
+
+    private void HandlePhaseDeleted(JToken p)
+    {
+        string poid = p["poid"]?.ToString();
+        if (string.IsNullOrEmpty(poid))
+        {
+            Dropped("poid was missing");
+            return;
+        }
+
+        OnPhaseDeleted?.Invoke(poid, IsUndoOf(p), BatchIdOf(p));
     }
 
     private void HandleNamingChanged(JToken p)
