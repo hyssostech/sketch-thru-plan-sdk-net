@@ -235,6 +235,101 @@ public class SessionAndReconnectTests
         Assert.That(_stp.Connections, Is.EqualTo(1));
     }
 
+    /// <summary>
+    /// STP takes the new socket and never answers the re-register, while the handler of the first report
+    /// is still up (a sample shows a modal box). The second report waits its turn. Slow by nature: the
+    /// Register times out after 30 s.
+    /// </summary>
+    [Test]
+    public async Task ReRegisterUnanswered_IsReportedAfterTheReportStillShowing()
+    {
+        using var handler = new BlockingHandler(_recognizer);
+        await ConnectAndRegister();
+        _stp.NextRegister();
+
+        _stp.HoldRegisters = true;
+        await _stp.DropAsync(abort: true);
+        _stp.NextRegister();
+        await Task.Delay(TimeSpan.FromSeconds(33));
+        Assert.That(handler.Messages, Has.Length.EqualTo(1), "a second report while the first is showing");
+
+        handler.Dismiss();
+        Assert.That(() => handler.Messages, Has.Length.EqualTo(2).After(10000, 50));
+        Assert.That(handler.Messages.Last(), Does.StartWith("Lost connection to STP"));
+    }
+
+    /// <summary>The same for a connect that fails while an earlier report is still showing.</summary>
+    [Test]
+    public async Task FailedConnect_IsReportedAfterTheReportStillShowing()
+    {
+        using var handler = new BlockingHandler(_recognizer);
+        await ConnectAndRegister();
+        _stp.NextRegister();
+        await _stp.DropAsync(abort: true);
+        _stp.NextRegister();
+        Assert.That(() => handler.Messages, Has.Length.EqualTo(1).After(10000, 50));
+
+        // Not waited for here: a direct call of the handler would not return while it blocks.
+        Task<bool> connect = Task.Run(() => _connector.ConnectAsync("not a url"));
+        Assert.That(await Task.WhenAny(connect, Task.Delay(Wait)), Is.SameAs(connect), "ConnectAsync waits on the handler");
+        Assert.That(handler.Messages, Has.Length.EqualTo(1), "a second report while the first is showing");
+
+        handler.Dismiss();
+        Assert.That(() => handler.Messages, Has.Length.EqualTo(2).After(10000, 50));
+        Assert.That(handler.Messages.Last(), Does.StartWith("Failed to connect"));
+    }
+
+    /// <summary>With no report showing, the failure is reported before ConnectAsync returns.</summary>
+    [Test]
+    public async Task FailedConnect_IsReportedBeforeItReturns()
+    {
+        Assert.That(await _connector.ConnectAsync("not a url"), Is.False);
+
+        Assert.That(_errors.TryTake(out var report), Is.True);
+        Assert.That(report.Message, Does.StartWith("Failed to connect"));
+    }
+
+    /// <summary>The argument: true disposes, false disconnects.</summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task QueuedReport_IsDroppedByDisconnectOrDispose(bool dispose)
+    {
+        using var handler = new BlockingHandler(_recognizer);
+        await ConnectAndRegister();
+        _stp.NextRegister();
+        await _stp.DropAsync(abort: true);
+        _stp.NextRegister();
+        await Task.Delay(300);
+        // The second report queues behind the first, which is still showing.
+        await _stp.DropAsync(abort: true);
+        _stp.NextRegister();
+
+        if (dispose) _recognizer.Dispose(); else _connector.Disconnect();
+        handler.Dismiss();
+        await Task.Delay(2000);
+
+        Assert.That(handler.Messages, Has.Length.EqualTo(1));
+    }
+
+    /// <summary>A handler of <c>OnConnectionError</c> whose first call does not return until dismissed.</summary>
+    private sealed class BlockingHandler : IDisposable
+    {
+        private readonly ManualResetEventSlim _dismissed = new();
+        private readonly ConcurrentQueue<string> _messages = new();
+        private int _calls;
+
+        public BlockingHandler(StpRecognizer recognizer) =>
+            recognizer.OnConnectionError += (message, _, _) =>
+            {
+                _messages.Enqueue(message);
+                if (Interlocked.Increment(ref _calls) == 1) _dismissed.Wait(TimeSpan.FromSeconds(60));
+            };
+
+        public string[] Messages => _messages.ToArray();
+        public void Dismiss() => _dismissed.Set();
+        public void Dispose() => _dismissed.Set();
+    }
+
     private (string Message, bool Disabled, Exception Error) NextErrorStartingWith(string start)
     {
         while (_errors.TryTake(out var error, Wait))
@@ -260,6 +355,8 @@ public class SessionAndReconnectTests
         public string Url { get; }
         public int Connections => _connections;
         public bool RefuseRegister { get; set; }
+        /// <summary>Record registrations and leave them unanswered.</summary>
+        public bool HoldRegisters { get; set; }
         public string DefaultSession { get; set; } = SessionAndReconnectTests.DefaultSession;
 
         /// <summary>The session the server put the next registration in.</summary>
@@ -385,6 +482,7 @@ public class SessionAndReconnectTests
                 }
             };
             _registers.Add(register);
+            if (HoldRegisters) return;
             if (!RefuseRegister) _answers.Add(session);
             await SendAsync(response.ToString(Newtonsoft.Json.Formatting.None));
         }

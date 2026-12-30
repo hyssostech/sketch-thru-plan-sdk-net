@@ -21,8 +21,11 @@ public class StpJsonRpcConnector : IStpExtendedConnector
     private int _nextCookie;
     private readonly ConcurrentDictionary<int, TaskCompletionSource<string>> _pendingRequests = new();
     private ActionBlock<string> _messageProcessor;
-    // Reports of a lost connection, raised one at a time away from the socket's thread
-    private readonly ActionBlock<(string Message, bool Disabled, StpCommunicationException Error)> _lostReports;
+    // Every OnConnectionError, raised one at a time and in order, away from the socket's thread
+    private readonly ActionBlock<ConnectionReport> _reports;
+    private int _reportsOutstanding;
+    // Moved on by Disconnect(): a report of an earlier connection is not raised
+    private int _connectionEpoch;
     private string _serviceName;
     private string _machineId;
     // The session the caller named, null for none; not the one STP answered
@@ -52,11 +55,12 @@ public class StpJsonRpcConnector : IStpExtendedConnector
             ProcessMessageAsync,
             new ExecutionDataflowBlockOptions { MaxDegreeOfParallelism = 1 }
         );
-        _lostReports = new ActionBlock<(string Message, bool Disabled, StpCommunicationException Error)>(RaiseConnectionError);
+        _reports = new ActionBlock<ConnectionReport>(RaiseConnectionError);
     }
 
     public async Task<bool> ConnectAsync(string url, int secondsToRetry = 0, CancellationToken ct = default)
     {
+        int epoch = Volatile.Read(ref _connectionEpoch);
         try
         {
             var uri = new Uri(url);
@@ -82,11 +86,11 @@ public class StpJsonRpcConnector : IStpExtendedConnector
                 {
                     // Not on this thread: the library reconnects only once this returns, and a
                     // handler may not return for a long time (a modal message box).
-                    _lostReports.Post((
+                    _ = ReportConnectionError(epoch,
                         $"WebSocket disconnected: {info.Type}",
                         info.Type == DisconnectionType.Error,
                         info.Exception as StpCommunicationException
-                            ?? new StpCommunicationException($"WebSocket disconnected: {info.Type}", info.Exception)));
+                            ?? new StpCommunicationException($"WebSocket disconnected: {info.Type}", info.Exception));
                 }
             });
 
@@ -98,7 +102,7 @@ public class StpJsonRpcConnector : IStpExtendedConnector
                 // STP knows nothing about the new socket until it registers. Off this thread:
                 // it is the socket's own, which has to stay free to receive the answer.
                 int reconnection = Interlocked.Increment(ref _reconnections);
-                _ = Task.Run(() => RegisterAgainAsync(ws, reconnection));
+                _ = Task.Run(() => RegisterAgainAsync(ws, epoch, reconnection));
             });
 
             // STP-763. Both bounding parameters used to be accepted and
@@ -121,8 +125,9 @@ public class StpJsonRpcConnector : IStpExtendedConnector
         }
         catch (Exception ex)
         {
-            OnConnectionError?.Invoke($"Failed to connect: {ex.Message}", true,
-                ex as StpCommunicationException ?? new StpCommunicationException($"Failed to connect: {ex.Message}", ex));
+            await ReportConnectionError(epoch, $"Failed to connect: {ex.Message}", true,
+                ex as StpCommunicationException ?? new StpCommunicationException($"Failed to connect: {ex.Message}", ex))
+                .ConfigureAwait(false);
             return false;
         }
     }
@@ -162,7 +167,7 @@ public class StpJsonRpcConnector : IStpExtendedConnector
     /// naming none, so that the client follows STP's default session as it is now. A failure is
     /// reported through <see cref="OnConnectionError"/>; the next reconnect tries again.
     /// </summary>
-    private async Task RegisterAgainAsync(WebsocketClient ws, int reconnection)
+    private async Task RegisterAgainAsync(WebsocketClient ws, int epoch, int reconnection)
     {
         var solvables = _solvables;
         if (solvables == null || ws != _ws) return;
@@ -176,21 +181,56 @@ public class StpJsonRpcConnector : IStpExtendedConnector
             if (ws != _ws || reconnection != Volatile.Read(ref _reconnections)) return;
             _logger?.LogError(ex, "Failed to register again after reconnecting");
             string message = $"Lost connection to STP: could not register again after reconnecting. {ex.Message}";
-            OnConnectionError?.Invoke(message, true, new StpCommunicationException(message, ex));
+            _ = ReportConnectionError(epoch, message, true, new StpCommunicationException(message, ex));
         }
     }
 
-    private void RaiseConnectionError((string Message, bool Disabled, StpCommunicationException Error) report)
+    /// <summary>
+    /// Queue an <see cref="OnConnectionError"/> report. The task returned completes once it has been
+    /// raised when no other report is waiting or showing, and at once otherwise: waiting behind a
+    /// handler that has not returned would hold up the caller, or deadlock a handler that connects.
+    /// </summary>
+    private Task ReportConnectionError(int epoch, string message, bool disabled, StpCommunicationException error)
+    {
+        var report = new ConnectionReport
+        {
+            Epoch = epoch,
+            Message = message,
+            Disabled = disabled,
+            Error = error,
+            Raised = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously)
+        };
+        bool alone = Interlocked.Increment(ref _reportsOutstanding) == 1;
+        _reports.Post(report);
+        return alone ? report.Raised.Task : Task.CompletedTask;
+    }
+
+    private void RaiseConnectionError(ConnectionReport report)
     {
         try
         {
-            OnConnectionError?.Invoke(report.Message, report.Disabled, report.Error);
+            if (report.Epoch == Volatile.Read(ref _connectionEpoch))
+                OnConnectionError?.Invoke(report.Message, report.Disabled, report.Error);
         }
         catch (Exception ex)
         {
             // A handler's own failure must not stop the reports that follow
             _logger?.LogError(ex, "OnConnectionError handler failed");
         }
+        finally
+        {
+            Interlocked.Decrement(ref _reportsOutstanding);
+            report.Raised.TrySetResult(true);
+        }
+    }
+
+    private sealed class ConnectionReport
+    {
+        public int Epoch;
+        public string Message;
+        public bool Disabled;
+        public StpCommunicationException Error;
+        public TaskCompletionSource<bool> Raised;
     }
 
     /// <summary>
@@ -266,8 +306,14 @@ public class StpJsonRpcConnector : IStpExtendedConnector
         await start.ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Close the connection. No <see cref="OnConnectionError"/> report still waiting is raised after
+    /// this returns. One already being raised is not waited for: its handler may be the caller, or be
+    /// waiting on the caller's thread.
+    /// </summary>
     public void Disconnect()
     {
+        Interlocked.Increment(ref _connectionEpoch);
         if (_ws != null)
         {
             _ws.IsReconnectionEnabled = false;
