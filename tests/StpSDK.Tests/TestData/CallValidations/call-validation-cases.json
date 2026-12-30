@@ -8,7 +8,7 @@
   "rules": {
     "repo": "hyssostech/sketch-thru-plan-sdk-js",
     "path": "json-api/sketch-thru-plan-validations.json",
-    "ref": "206feaf08f4063ca963d51a9916361e11d512e81",
+    "ref": "c5b20013a1a3ad97fc34f4696f5016aeef8b4e06",
     "version": "1.0.13"
   },
   "eventTime": "2026-10-10T12:00:00.000Z",
