@@ -21,6 +21,8 @@ public class StpJsonRpcConnector : IStpExtendedConnector
     private int _nextCookie;
     private readonly ConcurrentDictionary<int, TaskCompletionSource<string>> _pendingRequests = new();
     private ActionBlock<string> _messageProcessor;
+    // Reports of a lost connection, raised one at a time away from the socket's thread
+    private readonly ActionBlock<(string Message, bool Disabled, StpCommunicationException Error)> _lostReports;
     private string _serviceName;
     private string _machineId;
     private string _sessionId;
@@ -49,6 +51,7 @@ public class StpJsonRpcConnector : IStpExtendedConnector
             ProcessMessageAsync,
             new ExecutionDataflowBlockOptions { MaxDegreeOfParallelism = 1 }
         );
+        _lostReports = new ActionBlock<(string Message, bool Disabled, StpCommunicationException Error)>(RaiseConnectionError);
     }
 
     public async Task<bool> ConnectAsync(string url, int secondsToRetry = 0, CancellationToken ct = default)
@@ -76,11 +79,13 @@ public class StpJsonRpcConnector : IStpExtendedConnector
             {
                 if (info.Type == DisconnectionType.Error || info.Type == DisconnectionType.Lost)
                 {
-                    OnConnectionError?.Invoke(
+                    // Not on this thread: the library reconnects only once this returns, and a
+                    // handler may not return for a long time (a modal message box).
+                    _lostReports.Post((
                         $"WebSocket disconnected: {info.Type}",
                         info.Type == DisconnectionType.Error,
                         info.Exception as StpCommunicationException
-                            ?? new StpCommunicationException($"WebSocket disconnected: {info.Type}", info.Exception));
+                            ?? new StpCommunicationException($"WebSocket disconnected: {info.Type}", info.Exception)));
                 }
             });
 
@@ -172,6 +177,19 @@ public class StpJsonRpcConnector : IStpExtendedConnector
             _logger?.LogError(ex, "Failed to register again after reconnecting");
             string message = $"Lost connection to STP: could not register again after reconnecting. {ex.Message}";
             OnConnectionError?.Invoke(message, true, new StpCommunicationException(message, ex));
+        }
+    }
+
+    private void RaiseConnectionError((string Message, bool Disabled, StpCommunicationException Error) report)
+    {
+        try
+        {
+            OnConnectionError?.Invoke(report.Message, report.Disabled, report.Error);
+        }
+        catch (Exception ex)
+        {
+            // A handler's own failure must not stop the reports that follow
+            _logger?.LogError(ex, "OnConnectionError handler failed");
         }
     }
 

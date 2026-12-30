@@ -160,6 +160,46 @@ public class SessionAndReconnectTests
         Assert.That(_stp.TryNextRegister(TimeSpan.FromSeconds(2)), Is.Null);
     }
 
+    /// <summary>
+    /// The server is away for a while: the connection is closed and new ones are refused. The first
+    /// reconnect attempt fails, and the library tries again after its error interval (one minute). A
+    /// handler of <c>OnConnectionError</c> that does not return (a sample shows a modal box) must not
+    /// hold that up. Slow by nature.
+    /// </summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ServerAwayAWhile_ReconnectsAndRegistersAgain(bool handlerBlocks)
+    {
+        using var dismissed = new ManualResetEventSlim();
+        using var raised = new ManualResetEventSlim();
+        _recognizer.OnConnectionError += (_, _, _) =>
+        {
+            raised.Set();
+            if (handlerBlocks) dismissed.Wait();
+        };
+        try
+        {
+            await ConnectAndRegister();
+            JObject first = _stp.NextRegister();
+
+            _stp.StopListening();
+            await _stp.DropAsync(abort: false);
+            await Task.Delay(TimeSpan.FromSeconds(7));
+            _stp.Listen();
+
+            JObject? second = _stp.TryNextRegister(TimeSpan.FromSeconds(75));
+            Assert.That(raised.IsSet, Is.True, "the refused attempt was not reported");
+            Assert.That(second, Is.Not.Null, $"no Register after the server came back; connections: {_stp.Connections}");
+            var expected = (JObject)first.DeepClone();
+            expected["sessionId"] = DefaultSession;
+            Assert.That(JToken.DeepEquals(second, expected), Is.True, $"first: {first}\nsecond: {second}");
+        }
+        finally
+        {
+            dismissed.Set();
+        }
+    }
+
     /// <summary>A quiet connection is not a lost one. Slow by nature: it outlasts the old 30 s limit.</summary>
     [Test]
     public async Task QuietConnection_IsKept()
@@ -185,7 +225,8 @@ public class SessionAndReconnectTests
     /// <summary>A WebSocket server on the loopback interface that records and answers <c>Register</c>.</summary>
     private sealed class LoopbackStp : IDisposable
     {
-        private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+        private TcpListener _listener = new(IPAddress.Loopback, 0);
+        private int _port;
         private readonly BlockingCollection<JObject> _registers = new();
         private volatile WebSocket? _socket;
         private volatile TcpClient? _tcp;
@@ -199,8 +240,20 @@ public class SessionAndReconnectTests
         public LoopbackStp()
         {
             _listener.Start();
-            Url = $"ws://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}/";
-            _ = AcceptAsync();
+            _port = ((IPEndPoint)_listener.LocalEndpoint).Port;
+            Url = $"ws://127.0.0.1:{_port}/";
+            _ = AcceptAsync(_listener);
+        }
+
+        /// <summary>New connections are refused until <see cref="Listen"/>.</summary>
+        public void StopListening() => _listener.Stop();
+
+        public void Listen()
+        {
+            _listener = new TcpListener(IPAddress.Loopback, _port);
+            _listener.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+            _listener.Start();
+            _ = AcceptAsync(_listener);
         }
 
         public JObject NextRegister() =>
@@ -220,13 +273,13 @@ public class SessionAndReconnectTests
                 await _socket!.CloseOutputAsync(WebSocketCloseStatus.EndpointUnavailable, "going away", CancellationToken.None);
         }
 
-        private async Task AcceptAsync()
+        private async Task AcceptAsync(TcpListener listener)
         {
             try
             {
                 while (true)
                 {
-                    TcpClient tcp = await _listener.AcceptTcpClientAsync();
+                    TcpClient tcp = await listener.AcceptTcpClientAsync();
                     NetworkStream stream = tcp.GetStream();
                     await HandshakeAsync(stream);
                     _tcp = tcp;
