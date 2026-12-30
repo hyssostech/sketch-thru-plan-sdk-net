@@ -14,7 +14,8 @@ namespace StpSDK.Tests;
 /// STP-2117. The session a client registers with, and what happens to the registration when the
 /// socket is lost and reconnected. The real <see cref="StpJsonRpcConnector"/> runs against a loopback
 /// WebSocket server, so no STP is involved: the server only answers <c>Register</c>, with what the
-/// vendored contract records.
+/// vendored contract records (<c>TestData/Contract/sketch-thru-plan-api.json</c>, version 0.9.14).
+/// The one exception is noted on <see cref="ReRegisterRefused_IsReported"/>.
 /// </summary>
 /// <remarks>
 /// The reference for the client's side is the JavaScript SDK (<c>stpconnector.ts</c>): no
@@ -30,6 +31,9 @@ public class SessionAndReconnectTests
 
     /// <summary>Contract, Register, captured example: a named session comes back as sent.</summary>
     private const string NamedSession = "CAP1010215043";
+
+    /// <summary>Not an STP text: stands where the contract puts the error message.</summary>
+    private const string RefusalText = "test refusal";
 
     private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
 
@@ -118,6 +122,12 @@ public class SessionAndReconnectTests
         Assert.That(await inkProcessed.WaitAsync(Wait), Is.True, "no event after the reconnect");
     }
 
+    /// <summary>
+    /// Refusal shape from the contract's documented error, not recorded from the engine; not shown on
+    /// the real path. If this goes red, examine the test first. (Contract 0.9.14, x-stpEvents
+    /// RequestResponse: <c>result</c> is the error message when <c>success</c> is false. The message
+    /// text here is made up.)
+    /// </summary>
     [Test]
     public async Task ReRegisterRefused_IsReported()
     {
@@ -134,6 +144,7 @@ public class SessionAndReconnectTests
             Assert.That(report.Disabled, Is.True);
             Assert.That(report.Error, Is.InstanceOf<StpCommunicationException>());
             Assert.That(report.Error.InnerException, Is.InstanceOf<StpException>(), "the refusal is kept");
+            Assert.That(report.Message, Does.Contain(RefusalText));
         });
     }
 
@@ -286,7 +297,7 @@ public class SessionAndReconnectTests
                 {
                     ["cookie"] = envelope["params"]!["cookie"],
                     ["success"] = !RefuseRegister,
-                    ["result"] = RefuseRegister ? JValue.CreateNull() : (string?)register["sessionId"] ?? DefaultSession
+                    ["result"] = RefuseRegister ? RefusalText : (string?)register["sessionId"] ?? DefaultSession
                 }
             };
             _registers.Add(register);
