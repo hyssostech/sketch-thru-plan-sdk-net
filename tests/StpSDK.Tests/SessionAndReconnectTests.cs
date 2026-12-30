@@ -1,0 +1,302 @@
+using Newtonsoft.Json.Linq;
+using NUnit.Framework;
+using StpSDK;
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Sockets;
+using System.Net.WebSockets;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace StpSDK.Tests;
+
+/// <summary>
+/// STP-2117. The session a client registers with, and what happens to the registration when the
+/// socket is lost and reconnected. The real <see cref="StpJsonRpcConnector"/> runs against a loopback
+/// WebSocket server, so no STP is involved: the server only answers <c>Register</c>, with what the
+/// vendored contract records.
+/// </summary>
+/// <remarks>
+/// The reference for the client's side is the JavaScript SDK (<c>stpconnector.ts</c>): no
+/// <c>sessionId</c> when none is named, and after a reconnect the same registration again, with the
+/// session STP answered the first time. Which session STP picks, and what it routes after a second
+/// <c>Register</c>, only a running STP shows.
+/// </remarks>
+[TestFixture]
+public class SessionAndReconnectTests
+{
+    /// <summary>Contract, Register, "no sessionId, empty solvables": the session STP answers.</summary>
+    private const string DefaultSession = "0ABFFF46F951";
+
+    /// <summary>Contract, Register, captured example: a named session comes back as sent.</summary>
+    private const string NamedSession = "CAP1010215043";
+
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
+
+    private LoopbackStp _stp;
+    private StpJsonRpcConnector _connector;
+    private StpRecognizer _recognizer;
+    private BlockingCollection<(string Message, bool Disabled, Exception Error)> _errors;
+
+    [SetUp]
+    public void Setup()
+    {
+        _stp = new LoopbackStp();
+        _connector = new StpJsonRpcConnector(url: _stp.Url);
+        _recognizer = new StpRecognizer(_connector);
+        _errors = new();
+        _recognizer.OnConnectionError += (message, disabled, error) => _errors.Add((message, disabled, error));
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        _recognizer.Dispose();
+        _connector.Dispose();
+        _stp.Dispose();
+    }
+
+    private Task<string> ConnectAndRegister(string? session = null, string? machineId = "MACHINE-1") =>
+        _recognizer.ConnectAndRegisterAsync("Stp2117", machineId!, session!, secondsToRetry: 10);
+
+    [Test]
+    public async Task NoSessionNamed_RegisterCarriesNoSessionId()
+    {
+        string session = await ConnectAndRegister();
+
+        JObject register = _stp.NextRegister();
+        Assert.Multiple(() =>
+        {
+            Assert.That(register.Property("sessionId"), Is.Null, register.ToString());
+            Assert.That(session, Is.EqualTo(DefaultSession), "STP's answer is the session in use");
+        });
+    }
+
+    [Test]
+    public async Task NamedSession_IsSentAsGiven()
+    {
+        string session = await ConnectAndRegister(NamedSession);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((string?)_stp.NextRegister()["sessionId"], Is.EqualTo(NamedSession));
+            Assert.That(session, Is.EqualTo(NamedSession));
+        });
+    }
+
+    [Test]
+    public async Task BlankSession_IsTreatedAsNotNamed()
+    {
+        await ConnectAndRegister("");
+
+        JObject register = _stp.NextRegister();
+        Assert.That(register.Property("sessionId"), Is.Null, register.ToString());
+    }
+
+    /// <summary>The second argument: true cuts the TCP connection, false closes the WebSocket from the server.</summary>
+    [TestCase(null, true)]
+    [TestCase(NamedSession, true)]
+    [TestCase(null, false)]
+    public async Task Reconnected_RegistersAgain_ThenDeliversEvents(string? session, bool abort)
+    {
+        using var inkProcessed = new SemaphoreSlim(0);
+        _recognizer.OnInkProcessed += () => inkProcessed.Release();
+        _recognizer.User = "A User";
+        await ConnectAndRegister(session);
+        JObject first = _stp.NextRegister();
+
+        await _stp.DropAsync(abort);
+        JObject second = _stp.NextRegister();
+
+        // As the JavaScript SDK: the same registration, naming the session STP answered.
+        var expected = (JObject)first.DeepClone();
+        expected["sessionId"] = session ?? DefaultSession;
+        Assert.That(JToken.DeepEquals(second, expected), Is.True, $"first: {first}\nsecond: {second}");
+
+        // Contract x-stpEvents: InkProcessed travels with no params.
+        await _stp.SendAsync("{\"method\":\"InkProcessed\"}");
+        Assert.That(await inkProcessed.WaitAsync(Wait), Is.True, "no event after the reconnect");
+    }
+
+    [Test]
+    public async Task ReRegisterRefused_IsReported()
+    {
+        await ConnectAndRegister();
+        _stp.NextRegister();
+
+        _stp.RefuseRegister = true;
+        await _stp.DropAsync(abort: true);
+        _stp.NextRegister();
+
+        var report = NextErrorStartingWith("Lost connection to STP");
+        Assert.Multiple(() =>
+        {
+            Assert.That(report.Disabled, Is.True);
+            Assert.That(report.Error, Is.InstanceOf<StpCommunicationException>());
+            Assert.That(report.Error.InnerException, Is.InstanceOf<StpException>(), "the refusal is kept");
+        });
+    }
+
+    [Test]
+    public async Task Disconnected_DoesNotRegisterAgain()
+    {
+        await ConnectAndRegister();
+        _stp.NextRegister();
+
+        _connector.Disconnect();
+        Assert.That(await _connector.ConnectAsync(_stp.Url, 10), Is.True);
+
+        Assert.That(_stp.TryNextRegister(TimeSpan.FromSeconds(2)), Is.Null);
+    }
+
+    /// <summary>A quiet connection is not a lost one. Slow by nature: it outlasts the old 30 s limit.</summary>
+    [Test]
+    public async Task QuietConnection_IsKept()
+    {
+        await ConnectAndRegister();
+        _stp.NextRegister();
+
+        Assert.That(_stp.TryNextRegister(TimeSpan.FromSeconds(35)), Is.Null);
+        Assert.That(_stp.Connections, Is.EqualTo(1));
+    }
+
+    private (string Message, bool Disabled, Exception Error) NextErrorStartingWith(string start)
+    {
+        while (_errors.TryTake(out var error, Wait))
+        {
+            if (error.Message.StartsWith(start, StringComparison.Ordinal))
+                return error;
+        }
+        Assert.Fail($"no connection error starting '{start}'");
+        return default;
+    }
+
+    /// <summary>A WebSocket server on the loopback interface that records and answers <c>Register</c>.</summary>
+    private sealed class LoopbackStp : IDisposable
+    {
+        private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+        private readonly BlockingCollection<JObject> _registers = new();
+        private volatile WebSocket? _socket;
+        private volatile TcpClient? _tcp;
+        private int _connections;
+
+        public string Url { get; }
+        public int Connections => _connections;
+        public bool RefuseRegister { get; set; }
+
+        // A plain TCP listener, so that a test can cut the connection under the WebSocket
+        public LoopbackStp()
+        {
+            _listener.Start();
+            Url = $"ws://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}/";
+            _ = AcceptAsync();
+        }
+
+        public JObject NextRegister() =>
+            TryNextRegister(Wait) ?? throw new AssertionException("no Register arrived");
+
+        public JObject? TryNextRegister(TimeSpan wait) =>
+            _registers.TryTake(out var register, wait) ? register : null;
+
+        public Task SendAsync(string message) =>
+            _socket!.SendAsync(Encoding.UTF8.GetBytes(message), WebSocketMessageType.Text, true, CancellationToken.None);
+
+        public async Task DropAsync(bool abort)
+        {
+            if (abort)
+                _tcp!.Client.Close(0);
+            else
+                await _socket!.CloseOutputAsync(WebSocketCloseStatus.EndpointUnavailable, "going away", CancellationToken.None);
+        }
+
+        private async Task AcceptAsync()
+        {
+            try
+            {
+                while (true)
+                {
+                    TcpClient tcp = await _listener.AcceptTcpClientAsync();
+                    NetworkStream stream = tcp.GetStream();
+                    await HandshakeAsync(stream);
+                    _tcp = tcp;
+                    _socket = WebSocket.CreateFromStream(stream, isServer: true, subProtocol: null, keepAliveInterval: TimeSpan.Zero);
+                    Interlocked.Increment(ref _connections);
+                    _ = ReceiveAsync(_socket);
+                }
+            }
+            catch (Exception ex) when (ex is SocketException or ObjectDisposedException or IOException)
+            {
+                // The listener was stopped.
+            }
+        }
+
+        /// <summary>The server's side of the WebSocket opening handshake (RFC 6455, 4.2.2).</summary>
+        private static async Task HandshakeAsync(NetworkStream stream)
+        {
+            var request = new StringBuilder();
+            var one = new byte[1];
+            while (!request.ToString().EndsWith("\r\n\r\n", StringComparison.Ordinal))
+            {
+                if (await stream.ReadAsync(one) == 0) throw new IOException("closed during the handshake");
+                request.Append((char)one[0]);
+            }
+            string key = request.ToString().Split("\r\n")
+                .Single(line => line.StartsWith("Sec-WebSocket-Key:", StringComparison.OrdinalIgnoreCase))
+                .Split(':', 2)[1].Trim();
+            string accept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")));
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(
+                "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+                $"Sec-WebSocket-Accept: {accept}\r\n\r\n"));
+        }
+
+        private async Task ReceiveAsync(WebSocket socket)
+        {
+            var buffer = new byte[4096];
+            var message = new MemoryStream();
+            try
+            {
+                while (socket.State == WebSocketState.Open)
+                {
+                    WebSocketReceiveResult received = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), CancellationToken.None);
+                    if (received.MessageType == WebSocketMessageType.Close) return;
+                    message.Write(buffer, 0, received.Count);
+                    if (!received.EndOfMessage) continue;
+                    await AnswerAsync(Encoding.UTF8.GetString(message.ToArray()));
+                    message.SetLength(0);
+                }
+            }
+            catch (Exception ex) when (ex is WebSocketException or ObjectDisposedException or SocketException or IOException)
+            {
+                // The socket was dropped.
+            }
+        }
+
+        private async Task AnswerAsync(string text)
+        {
+            var envelope = JObject.Parse(text);
+            if ((string?)envelope["method"] != "Request") return;
+            var request = JObject.Parse((string)envelope["params"]!["jsonRequest"]!);
+            if ((string?)request["method"] != "Register") return;
+
+            var register = (JObject)request["params"]!;
+            var response = new JObject
+            {
+                ["method"] = "RequestResponse",
+                ["params"] = new JObject
+                {
+                    ["cookie"] = envelope["params"]!["cookie"],
+                    ["success"] = !RefuseRegister,
+                    ["result"] = RefuseRegister ? JValue.CreateNull() : (string?)register["sessionId"] ?? DefaultSession
+                }
+            };
+            _registers.Add(register);
+            await SendAsync(response.ToString(Newtonsoft.Json.Formatting.None));
+        }
+
+        public void Dispose()
+        {
+            _listener.Stop();
+            _tcp?.Dispose();
+        }
+    }
+}

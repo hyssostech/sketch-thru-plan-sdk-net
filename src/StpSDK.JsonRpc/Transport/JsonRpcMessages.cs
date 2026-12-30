@@ -26,7 +26,7 @@ internal class JsonRpcRegisterParams
     [JsonProperty("machineId")]
     public string MachineId { get; set; }
 
-    [JsonProperty("sessionId")]
+    [JsonProperty("sessionId", NullValueHandling = NullValueHandling.Ignore)]
     public string SessionId { get; set; }
 
     /// <summary>Contract 0.9.11 (STP-1260): the person using the client; omitted when null.</summary>

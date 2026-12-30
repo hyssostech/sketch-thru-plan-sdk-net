@@ -33,6 +33,16 @@ server's Shared library), unit naming, and the plan's phases (STP-2100).**
 - New phase types: `StpPhase` (with `ColorNames` and `Contains(task)`),
   `StpPhaseOutcome`, `StpPhaseStatus`; and `StpPickedPhase`, for a saved view
   that holds the phases that are on (`StpFilterPart.PickedPhases`).
+- **Behavior change (STP-2117):** a client that names no session now joins STP's
+  default session, as with the JavaScript SDK. `ConnectAndRegisterAsync` without
+  a `sessionId` (or with `""`) sends none; it used to send the machine id, which
+  never matched the default session. Existing .NET clients that name no session
+  move into it. To stay apart, name a session.
+- Fixed (STP-2117): after a lost connection the SDK registers again, with the
+  same name, options and subscriptions and the session STP first answered with,
+  so events keep arriving. A refused or failed registration is reported through
+  `OnConnectionError`. A connection that is only quiet is no longer dropped and
+  reopened after 30 seconds.
 - New: filters in the client (STP-2103): `StpFilter`, `StpFilterPart`,
   `StpSavedFilter` and `StpFilterFile` read, check and write STP's filters and
   need no engine. They match the JavaScript SDK's classes.

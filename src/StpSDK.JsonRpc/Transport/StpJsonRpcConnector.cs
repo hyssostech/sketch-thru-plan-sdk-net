@@ -24,6 +24,11 @@ public class StpJsonRpcConnector : IStpExtendedConnector
     private string _serviceName;
     private string _machineId;
     private string _sessionId;
+    // What a reconnect registers again with, besides the three above; _solvables is null until a
+    // Register has been sent, and again after Disconnect().
+    private List<string> _solvables;
+    private string _user;
+    private int _reconnections;
     private bool _disposed;
 
     public event StpMessageReceivedDelegate OnMessage;
@@ -53,7 +58,9 @@ public class StpJsonRpcConnector : IStpExtendedConnector
             var uri = new Uri(url);
             _ws = new WebsocketClient(uri)
             {
-                ReconnectTimeout = TimeSpan.FromSeconds(30),
+                // Reconnect on a lost socket only, as the JavaScript SDK does: STP has nothing
+                // to say to an idle client, so silence does not mean the connection is gone.
+                ReconnectTimeout = null,
                 IsReconnectionEnabled = true
             };
 
@@ -77,9 +84,15 @@ public class StpJsonRpcConnector : IStpExtendedConnector
                 }
             });
 
+            var ws = _ws;
             _ws.ReconnectionHappened.Subscribe(info =>
             {
+                if (info.Type == ReconnectionType.Initial) return;
                 _logger?.LogInformation("Reconnected: {Type}", info.Type);
+                // STP knows nothing about the new socket until it registers. Off this thread:
+                // it is the socket's own, which has to stay free to receive the answer.
+                int reconnection = Interlocked.Increment(ref _reconnections);
+                _ = Task.Run(() => RegisterAgainAsync(ws, reconnection));
             });
 
             // STP-763. Both bounding parameters used to be accepted and
@@ -121,7 +134,10 @@ public class StpJsonRpcConnector : IStpExtendedConnector
     {
         _serviceName = serviceName;
         _machineId = machineId ?? GetDefaultMachineId();
-        _sessionId = sessionId ?? _machineId;
+        // No session named: send none, and STP picks its default, as with the JavaScript SDK
+        _sessionId = string.IsNullOrEmpty(sessionId) ? null : sessionId;
+        _solvables = solvables == null ? null : new List<string>(solvables);
+        _user = user;
 
         int cookie = Interlocked.Increment(ref _nextCookie);
         string result = await SendRequestAsync(
@@ -135,6 +151,28 @@ public class StpJsonRpcConnector : IStpExtendedConnector
         if (!string.IsNullOrEmpty(result))
             _sessionId = result;
         return _sessionId;
+    }
+
+    /// <summary>
+    /// After a reconnect, register as the last <c>Register</c> did, in the session STP answered. A
+    /// failure is reported through <see cref="OnConnectionError"/>; the next reconnect tries again.
+    /// </summary>
+    private async Task RegisterAgainAsync(WebsocketClient ws, int reconnection)
+    {
+        var solvables = _solvables;
+        if (solvables == null || ws != _ws) return;
+        try
+        {
+            await RegisterAsync(_serviceName, solvables, _machineId, _sessionId, _user).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            // Disconnected, or reconnected again meanwhile: this attempt no longer matters
+            if (ws != _ws || reconnection != Volatile.Read(ref _reconnections)) return;
+            _logger?.LogError(ex, "Failed to register again after reconnecting");
+            string message = $"Lost connection to STP: could not register again after reconnecting. {ex.Message}";
+            OnConnectionError?.Invoke(message, true, new StpCommunicationException(message, ex));
+        }
     }
 
     /// <summary>
@@ -219,6 +257,7 @@ public class StpJsonRpcConnector : IStpExtendedConnector
             _ws.Dispose();
             _ws = null;
         }
+        _solvables = null;
         CancelPendingRequests();
     }
 
@@ -430,10 +469,10 @@ public class StpJsonRpcConnector : IStpExtendedConnector
     private static string _cachedMachineId;
 
     /// <summary>
-    /// Stable machine identifier used to key the default per-machine session. Mirrors the
-    /// STP engine's <c>Auth.GetMachineID()</c> so .NET clients on the same host (OAA or
-    /// JSON-RPC) agree on the session: the highest non-empty NIC MAC, formatted as
-    /// upper-case <c>XX-XX-...</c>, falling back to the host name. (Unlike the JS SDK, which
+    /// Stable machine identifier, sent as <c>machineId</c> on <c>Register</c>. It does not
+    /// name the session. Mirrors the STP engine's <c>Auth.GetMachineID()</c>: the highest
+    /// non-empty NIC MAC, formatted as upper-case <c>XX-XX-...</c>, falling back to the
+    /// host name. (Unlike the JS SDK, which
     /// can't read a MAC in the browser sandbox and uses a random id, .NET can and should.)
     /// </summary>
     private static string GetDefaultMachineId()
