@@ -163,7 +163,7 @@ public partial class StpRecognizer
     /// Null when the engine answers with nothing.
     /// </summary>
     /// <remarks>
-    /// Returns the text unchanged (STP-1092). Before 0.6.1 this returned <c>JToken.Parse(result)</c>,
+    /// Returns the text unchanged (STP-1092). Before 0.7.0 this returned <c>JToken.Parse(result)</c>,
     /// and object-set text is not JSON, so every real answer threw <c>JsonReaderException</c>.
     /// Use <see cref="GetTaskOrgObjectSetAsync"/> for the parsed objects.
     /// </remarks>
@@ -248,7 +248,7 @@ public partial class StpRecognizer
     /// Limited in STP 5.12: symbols and tasks are not assigned to a COA, so planning by COA is not supported.
     /// </summary>
     /// <remarks>
-    /// Returns the text unchanged (STP-1092). Before 0.6.1 this returned <c>JToken.Parse(result)</c>,
+    /// Returns the text unchanged (STP-1092). Before 0.7.0 this returned <c>JToken.Parse(result)</c>,
     /// and object-set text is not JSON, so every real answer threw <c>JsonReaderException</c>.
     /// Use <see cref="GetCoaObjectSetAsync"/> for the parsed objects.
     /// </remarks>

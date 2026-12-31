@@ -45,11 +45,71 @@ server's Shared library), unit naming, and the plan's phases (STP-2100).**
   serves a contract method or event.
 - Changed: a request STP never answers times out with a message that names the
   method (STP-2103).
-- Changed: the call-validation rules are 1.0.13, for contract 0.9.15
-  (STP-2103, STP-2100); they were 1.0.10, for 0.9.11. The view, phase and
-  naming writes now have rules.
+- The call-validation rules (`StpCallValidations`, below) are 1.0.13, for
+  contract 0.9.15 (STP-2103, STP-2100), and cover the view, phase and naming
+  writes too.
 - Samples: a Saved views panel, a Phases panel and a Naming toolbar button in
   ScenarioSample.
+
+**This version also follows the engine's task-vocabulary changes (STP-1001,
+STP-1019), fixes wire-shape defects that made events vanish, `ObjectSet` requests fail
+(STP-1067) and the COA and task-org content getters throw (STP-1092), and adds
+the shared call-validation rules (STP-1064).**
+
+- Fix: `OnNewScenario`, `OnInkProcessed` and `OnSpeechDiscarded` now fire. The
+  engine sends these with no `params` key at all, and the dispatcher dropped any
+  event without one.
+- Fix: the five `ObjectSet`-taking requests now send the `objects` array the
+  engine reads, instead of a serialised string under `content` that it ignored.
+- Fix: `GetCoaContentAsync` and `GetTaskOrgContentAsync` return the engine's
+  object-set text as a `string`. They parsed it as JSON, so every real answer
+  threw. The return type changes from `Task<object>` to `Task<string>`.
+- New: `SetCoaTaskOrgAsync` and `ResetCoaTaskOrgAsync`, the contract's
+  `SetCoaTaskOrg` / `ResetCoaTaskOrg` with the optional `coaPoid`.
+- Fix: `HasActiveScenarioAsync` returns true when a scenario is active, and
+  `ImportSTPDataAsync` returns false when the engine answers false. Both read
+  the engine's JSON boolean case-sensitively, but it reaches them as `"True"` /
+  `"False"`, so `HasActiveScenarioAsync` was always false.
+- New: `TaskWhat.HARASSMENT_FIRES`. The engine corrected the spelling of
+  `HARRASSMENT_FIRES`; this build did not declare the new name, so such a task
+  arrived as `NOT_SPECIFIED`. The member is appended at the end of the enum, so
+  existing ordinals are unchanged.
+- New: `StpSDK.Validation.StpCallValidations`, an evaluator for the shared
+  call-validation rules: refuse a state-changing call before it is sent, with
+  the reason, or explain after it what the engine did (`Done`, `Partial`,
+  `NotDone`, `Other`, `Unknown`, `Unverifiable`).
+- `[Obsolete]`: `TaskWhat.HARRASSMENT_FIRES`, `DEMONSTRATING`, `LOOTING`,
+  `RIOTING`, `SEEK_REFUGE`; `TaskHow.CIVILIAN`, `INSURGENT`, `NGO_OPERATION`.
+  The engine no longer produces them - the civilian-behaviour "tasks" were
+  removed (STP-1001), and the insurgent and NGO rows no longer use an actor
+  class as their How (STP-1019). They still parse, so an older engine or saved
+  data keeps working; they are removed in the next major release.
+- New: `StpSDK.Search.SymbolSearch`, the contract's `SearchSymbol` (STP-1373),
+  answered by the SDK from a symbol index it loads (`SymbolIndex.LoadDefault`
+  finds the one installed with STP, or takes a path or `STP_SYMBOL_INDEX`) - the
+  engine is never asked. It ranks as STP's own symbol search does, except that
+  an entry whose phrase is exactly the text ranks first. A missing or unreadable
+  index is a `SymbolIndexUnavailableException`, never an empty answer.
+- New: STP 5.12 support (STP-1797, STP-1798, STP-1799) -
+  task history and comments, the `BatchStarted` / `BatchEnded` events and each
+  object event's `batchId` (through `On<Event>Ext`), and call params aligned
+  with the contract (`SetCurrentCoa` sends `poid`, `ChooseAlternate` sends
+  `nBestIndex`).
+- Fix: `ImportSTPDataAsync` returns true when the contract answers null, which
+  is its success answer (STP-1799).
+- Behavior change: `SwitchRoleAndCoaAsync` / `SwitchRoleAndCoa` send `SetRole`
+  then `SetCurrentCoa` (with `poid`), not the undispatched `SwitchRoleAndCoa`
+  (STP-1799).
+- `[Obsolete]`: `CreateCoaAsync`, `GetCurrentCoaPoidAsync`,
+  `CreateDefaultCoaAsync`, `RequestActiveCoasAsync`, `GetScenarioCoasAsync`,
+  `GetCoaObjectsAsync` (the STP bridge refuses their methods) and the
+  tuple-returning `PullC2SIMInitializationAsync` (STP-1803).
+- COAs are limited in STP 5.12: COA calls exist for creating COAs and their task
+  orgs, but in 5.12 symbols and tasks are not assigned to a COA, so planning by
+  COA is not supported. The COA calls and events stay, and their documentation
+  says so (STP-1803).
+- Naming: the STP-1265 groups are called "batches", not "change sets", in the
+  docs and samples (STP-1803).
 
 ### Notes
 
@@ -117,72 +177,6 @@ pinned like the validation rules (`scripts/update-release-table.mjs` re-pins
 it). Its releases come from the two SDKs' public change logs; every other name
 is listed as unknown.
 
-## Version 0.6.1
-
-### Summary
-
-**Follows the engine's task-vocabulary changes (STP-1001, STP-1019), fixes
-wire-shape defects that made events vanish, `ObjectSet` requests fail
-(STP-1067) and the COA and task-org content getters throw (STP-1092), and adds
-the shared call-validation rules (STP-1064).**
-
-- Fix: `OnNewScenario`, `OnInkProcessed` and `OnSpeechDiscarded` now fire. The
-  engine sends these with no `params` key at all, and the dispatcher dropped any
-  event without one.
-- Fix: the five `ObjectSet`-taking requests now send the `objects` array the
-  engine reads, instead of a serialised string under `content` that it ignored.
-- Fix: `GetCoaContentAsync` and `GetTaskOrgContentAsync` return the engine's
-  object-set text as a `string`. They parsed it as JSON, so every real answer
-  threw. The return type changes from `Task<object>` to `Task<string>`.
-- New: `SetCoaTaskOrgAsync` and `ResetCoaTaskOrgAsync`, the contract's
-  `SetCoaTaskOrg` / `ResetCoaTaskOrg` with the optional `coaPoid`.
-- Fix: `HasActiveScenarioAsync` returns true when a scenario is active, and
-  `ImportSTPDataAsync` returns false when the engine answers false. Both read
-  the engine's JSON boolean case-sensitively, but it reaches them as `"True"` /
-  `"False"`, so `HasActiveScenarioAsync` was always false.
-- New: `TaskWhat.HARASSMENT_FIRES`. The engine corrected the spelling of
-  `HARRASSMENT_FIRES`; this build did not declare the new name, so such a task
-  arrived as `NOT_SPECIFIED`. The member is appended at the end of the enum, so
-  existing ordinals are unchanged.
-- New: `StpSDK.Validation.StpCallValidations`, an evaluator for the shared
-  call-validation rules: refuse a state-changing call before it is sent, with
-  the reason, or explain after it what the engine did (`Done`, `Partial`,
-  `NotDone`, `Other`, `Unknown`, `Unverifiable`).
-- `[Obsolete]`: `TaskWhat.HARRASSMENT_FIRES`, `DEMONSTRATING`, `LOOTING`,
-  `RIOTING`, `SEEK_REFUGE`; `TaskHow.CIVILIAN`, `INSURGENT`, `NGO_OPERATION`.
-  The engine no longer produces them - the civilian-behaviour "tasks" were
-  removed (STP-1001), and the insurgent and NGO rows no longer use an actor
-  class as their How (STP-1019). They still parse, so an older engine or saved
-  data keeps working; they are removed in the next major release.
-- New: `StpSDK.Search.SymbolSearch`, the contract's `SearchSymbol` (STP-1373),
-  answered by the SDK from a symbol index it loads (`SymbolIndex.LoadDefault`
-  finds the one installed with STP, or takes a path or `STP_SYMBOL_INDEX`) - the
-  engine is never asked. It ranks as STP's own symbol search does, except that
-  an entry whose phrase is exactly the text ranks first. A missing or unreadable
-  index is a `SymbolIndexUnavailableException`, never an empty answer.
-- New: STP 5.12 support, contract 0.9.11 (STP-1797, STP-1798, STP-1799) -
-  task history and comments, the `BatchStarted` / `BatchEnded` events and each
-  object event's `batchId` (through `On<Event>Ext`), and call params aligned
-  with the contract (`SetCurrentCoa` sends `poid`, `ChooseAlternate` sends
-  `nBestIndex`).
-- Fix: `ImportSTPDataAsync` returns true when the contract answers null, which
-  is its success answer (STP-1799).
-- Behavior change: `SwitchRoleAndCoaAsync` / `SwitchRoleAndCoa` send `SetRole`
-  then `SetCurrentCoa` (with `poid`), not the undispatched `SwitchRoleAndCoa`
-  (STP-1799).
-- `[Obsolete]`: `CreateCoaAsync`, `GetCurrentCoaPoidAsync`,
-  `CreateDefaultCoaAsync`, `RequestActiveCoasAsync`, `GetScenarioCoasAsync`,
-  `GetCoaObjectsAsync` (the STP bridge refuses their methods) and the
-  tuple-returning `PullC2SIMInitializationAsync` (STP-1803).
-- COAs are limited in STP 5.12: COA calls exist for creating COAs and their task
-  orgs, but in 5.12 symbols and tasks are not assigned to a COA, so planning by
-  COA is not supported. The COA calls and events stay, and their documentation
-  says so (STP-1803).
-- Naming: the STP-1265 groups are called "batches", not "change sets", in the
-  docs and samples (STP-1803).
-
-### Notes
-
 **Why three events never fired (STP-1067).** The engine bridge relays a
 payload-less event as `SendEvent(name, null)`, and its JSON writer emits
 `params` only when it is non-null, so the wire carries `{"method":"NewScenario"}`
@@ -246,8 +240,8 @@ evaluates it in `StpCallValidations`:
   events), `Other` (the engine did something else, such as `TaskModified`
   instead of `TaskAdded`), `Unknown` (nothing came back within the wait) or
   `Unverifiable` (no event is promised, or a filed engine issue holds the events
-  back - none does in rule file 1.0.10, the version pinned then, for contract
-  0.9.11).
+  back - none does in rule file 1.0.13, the pinned version, for contract
+  0.9.15).
 
 The evaluator is independent of `StpRecognizer`. Its parity cases
 (`tests/StpSDK.Tests/TestData/CallValidations/call-validation-cases.json`)
