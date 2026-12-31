@@ -53,7 +53,7 @@ It is linked rather than reproduced because it is not part of this package.
 
 ## API & Reference Documentation
 
-The API reference and the guides are on the [STP SDK documentation site](https://hyssostech.github.io/stp-docs/),
-together with those of the JavaScript SDK. They are built in [stp-docs](https://github.com/hyssostech/stp-docs).
+The API reference and the guides are on the [STP SDK documentation site](https://hyssostech.github.io/sketch-thru-plan-sdk-docs/),
+together with those of the JavaScript SDK. They are built in [sketch-thru-plan-sdk-docs](https://github.com/hyssostech/sketch-thru-plan-sdk-docs).
 
 [MIL-STD-2525D Joint Military Symbology](https://www.jcs.mil/Portals/36/Documents/Doctrine/Other_Pubs/ms_2525d.pdf)
