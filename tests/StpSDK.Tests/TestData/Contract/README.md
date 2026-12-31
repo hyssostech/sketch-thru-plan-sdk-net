@@ -6,9 +6,9 @@ SDK's coverage test (`ContractCoverageTests`) checks against a known version.
 | | |
 |---|---|
 | Source repository | `hyssostech/sketch-thru-plan-sdk-js` |
-| Commit | `c5b20013a1a3ad97fc34f4696f5016aeef8b4e06` (branch `claude/STP-2118`, on the joined STP 5.12.1 contract; not final), unchanged |
+| Commit | `c5b20013a1a3ad97fc34f4696f5016aeef8b4e06` (branch `claude/STP-2118`, on the joined STP 5.12.1 contract), unchanged |
 | Path in the source | `json-api/sketch-thru-plan-api.json` |
-| Contract version (`info.version`) | `0.9.15` (the final number is set when the contract lands) |
+| Contract version (`info.version`) | `0.9.15` |
 | SHA-256 of this copy (LF line endings) | `6d59158c5ba4f53e4264438840d4169b6450b2ba5a0b883c48cfffd9819d7aa4` |
 
 `ContractCoverageTests` checks the version and the SHA-256 above, so the copy cannot change by

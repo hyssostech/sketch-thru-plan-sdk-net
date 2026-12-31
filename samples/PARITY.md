@@ -4,7 +4,7 @@ Every method and event of the STP contract (`sketch-thru-plan-api.json`, contrac
 that shows it, and the .NET sample that shows it. The capability names are the contract's, the same names the
 JavaScript SDK's table ([samples/PARITY.md](https://github.com/hyssostech/sketch-thru-plan-sdk-js/blob/main/samples/PARITY.md)
 in hyssostech/sketch-thru-plan-sdk-js) uses, so the two tables line up row by row. Rows marked (5.12.1) are the
-saved view, phase and naming calls and events of STP 5.12.1; contract 0.9.15 is provisional (not final).
+saved view, phase and naming calls and events of STP 5.12.1.
 
 * **JS sample** - the samples under `samples/` of the JavaScript SDK (`quickstart/js` and `quickstart/ts` are its
   quickstarts); "via" names the higher-level JS call that sends the method

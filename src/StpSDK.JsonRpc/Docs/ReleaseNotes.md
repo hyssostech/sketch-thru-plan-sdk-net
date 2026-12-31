@@ -47,6 +47,10 @@ server's Shared library), unit naming, and the plan's phases (STP-2100).**
   only, as the JavaScript SDK does: a connection that is only quiet is no
   longer dropped and reopened after 30 seconds. An `OnConnectionError` handler
   that blocks, such as a modal message box, no longer stops the reconnect.
+- Changed (STP-2117): `OnConnectionError` reports, "Failed to connect" included,
+  are raised one at a time and in order. A handler that throws is logged and
+  `ConnectAsync` returns false; before, the exception reached the caller. For a
+  malformed URL the handler now runs on another thread.
 - New: filters in the client (STP-2103): `StpFilter`, `StpFilterPart`,
   `StpSavedFilter` and `StpFilterFile` read, check and write STP's filters and
   need no engine. They match the JavaScript SDK's classes.
@@ -167,8 +171,8 @@ date conversion, and a `NamingChanged` without a stamp is dropped and reported
 through `OnStpMessage`.
 
 **Contract.** The vendored contract is 0.9.15, unchanged from the JavaScript
-SDK's 5.12.1 work (provisional: that contract is not final), so the coverage
-test checks the view, phase and naming calls and events. The view tests run against
+SDK's 5.12.1 work, so the coverage test checks the view, phase and naming calls
+and events. The view tests run against
 answers recorded from the engine's own code (`TestData/Views`); the naming
 tests use the contract's examples until an engine recording is available.
 
